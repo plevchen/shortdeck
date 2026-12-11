@@ -1,20 +1,11 @@
 <td class="relative px-3 py-3 {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}">
-    <span class="block max-w-28 break-words text-lg font-semibold {% if not r.active %}text-gray-400{% else %}text-gray-800{% endif %}">{{ r.name }}</span>
-    <span class="whitespace-nowrap text-xs text-gray-500">
-        {% if not r.active %}Left table
-        {% elif r.folded %}
-        {% elif g.hand.final and not r.participating %}Not in final
-        {% elif r.participating and r.balance == 0 %}{% if not r.action_status %}All-in{% endif %}
-        {% elif not g.hand and r.balance == 0 %}Needs buy-in
-        {% elif r.participating %}Street bet: <span data-chips>{{ r.street_bet }}</span>
-        {% endif %}
-    </span>
+    <span class="block max-w-32 break-words text-2xl font-semibold 2xl:text-4xl {% if not r.active %}text-gray-400{% else %}text-gray-800{% endif %}">{{ r.name }}</span>
 </td>
-<td class="relative whitespace-nowrap px-2 py-3 text-right text-lg font-semibold {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}" data-chips>{{ r.balance }}</td>
-<td class="relative whitespace-nowrap px-2 py-3 text-right font-medium {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}" data-chips>{{ r.committed }}</td>
+<td class="relative whitespace-nowrap py-3 pl-2 pr-6 text-right text-3xl font-semibold 2xl:text-4xl {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}" data-chips>{{ r.balance }}</td>
+<td class="relative whitespace-nowrap py-3 pl-6 pr-2 text-right text-3xl font-semibold 2xl:text-4xl {% if r.action_status == 'Raised' %}text-[#43AEFF]{% else %}text-slate-500{% endif %} {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}" data-chips>{{ r.committed }}</td>
 <td class="px-3 py-3">
     {% if r.can_act and not r.action_status %}
-        <div class="flex flex-wrap items-center gap-x-1.5 gap-y-2">
+        <div class="flex flex-wrap items-center gap-x-10 gap-y-2">
             <form method="post" action="{{ change_url }}" class="flex items-center gap-1.5">
                 {% include 'game/hidden.html' %}
                 <input type="hidden" name="op" value="action">
@@ -35,7 +26,7 @@
                     </button>
                 {% endif %}
             </form>
-            <div class="flex flex-wrap items-center gap-1.5 border-l border-gray-200 pl-2">
+            <div class="flex flex-wrap items-center gap-1.5">
                 {% if r.can_raise %}
                     <form method="post" action="{{ change_url }}" class="flex items-center gap-1.5">
                         {% include 'game/hidden.html' %}
@@ -75,6 +66,18 @@
     {% elif not g.hand and r.can_buy %}
         <a href="{% url 'settings' session.pk %}" hx-boost="false" class="text-sm font-medium text-[#1669b2] hover:underline">Buy-in / edit</a>
     {% else %}
-        <span class="text-gray-400">—</span>
+        <span class="text-gray-400">
+            {% if not r.active %}
+                Left table
+            {% elif g.hand.final and not r.participating %}
+                Not in final
+            {% elif r.participating and r.balance == 0 %}
+                All-in
+            {% elif not g.hand and r.balance == 0 %}
+                Needs buy-in
+            {% else %}
+                —
+            {% endif %}
+        </span>
     {% endif %}
 </td>

@@ -1,6 +1,7 @@
 (() => {
   const palette = ['#2563eb','#16a34a','#ea580c','#9333ea','#0891b2','#be123c','#a16207','#475569','#db2777','#0f766e'];
   let chartMode = 'net';
+  let openHistoryHand = null;
   const number = new Intl.NumberFormat('en-US');
   let chartObserver = null;
   let observedPlot = null;
@@ -299,6 +300,10 @@
       });
     }
 
+    const history = document.getElementById('action-history');
+    if (history && history.dataset.hand === openHistoryHand) history.open = true;
+    openHistoryHand = null;
+
     observeChart();
     renderChart();
   }
@@ -320,6 +325,8 @@
     if (edit) {
       const editor = document.getElementById('action-editor-' + edit.dataset.editAction);
       if (editor) {
+        const history = editor.closest('#action-history');
+        if (history) history.open = true;
         editor.open = true;
         editor.scrollIntoView({block: 'nearest', behavior: 'smooth'});
         const field = editor.querySelector('select[name="kind"]');
@@ -361,6 +368,12 @@
       el._sortable.destroy();
       delete el._sortable;
     }
+  });
+
+  document.addEventListener('htmx:beforeSwap', event => {
+    if (event.detail.target?.id !== 'workspace' || !event.detail.shouldSwap) return;
+    const history = document.getElementById('action-history');
+    openHistoryHand = history?.open ? history.dataset.hand : null;
   });
 
   document.addEventListener('htmx:afterSettle', init);
