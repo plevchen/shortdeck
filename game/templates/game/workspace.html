@@ -7,5 +7,4 @@
 {% if error %}<div role="alert" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-4 font-medium text-rose-800">{{ error }}</div>{% endif %}
 {% if notice %}<div role="status" class="mb-4 rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-800">{{ notice }}</div>{% endif %}
 {% if tab == 'home' %}{% include 'game/home.html' %}{% else %}{% include 'game/settings.html' %}{% endif %}
-<footer class="mt-5 text-xs text-slate-500">All amounts in chips · denomination 100 · buy-in unit 5,000 · revision {{ session.version }}</footer>
 </main>

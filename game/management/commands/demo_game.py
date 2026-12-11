@@ -13,11 +13,11 @@ class Command(BaseCommand):
         for pid, name in [('A','Alice'),('B','Bob'),('C','Carol'),('D','David'),('E','Emma')]:
             g = c.add_player(g, pid, name)
             history.append(snapshot(g, 'join', pid))
-            g = c.buy_in(g, pid, 20000)
-            history.append(snapshot(g, 'buy_in', pid, 20000))
+        g = c.initiate_game(g)
+        history.append(snapshot(g, 'initiate', amount=c.BUY_IN_UNIT))
         for i, winner in enumerate(['A','B','A','D','E','B','C','D']):
             g = c.start_hand(g)
-            g = c.act(g, c.Action('raise_to','A',500 + 100*i))
+            g = c.act(g, c.Action('raise_to','A',200))
             for p in ('B','C','D','E'):
                 g = c.act(g, c.Action('call',p))
             g, receipt = c.settle_hand(g, {winner:1}, seed=i)

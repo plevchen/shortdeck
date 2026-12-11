@@ -2,7 +2,7 @@ from secrets import randbits
 from uuid import uuid4
 from django.db.models import F
 from django.db import OperationalError
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -33,6 +33,7 @@ def new_session(request):
 def context(session, tab, error='', notice=''):
     g = decode_game(session.state)
     h = c.hand_view(g) if g.hand else None
+    initiated = c.is_initiated(g)
     rows = list(c.standings(g))
     for r in rows:
         pid = r['id']
@@ -48,7 +49,7 @@ def context(session, tab, error='', notice=''):
         r['street_bet'] = h.street_bets.get(pid, 0) if h else 0
         r['limit'] = c.buy_in_limit(g, pid) if not h and r['active'] else 0
         r['unlimited'] = r['limit'] is None
-        r['can_buy'] = r['active'] and not h and (r['unlimited'] or r['limit'] >= c.BUY_IN_UNIT)
+        r['can_buy'] = initiated and r['active'] and not h and (r['unlimited'] or r['limit'] >= c.BUY_IN_UNIT)
         r['residual'] = r['balance'] % c.BUY_IN_UNIT
     names = {p.id: p.name for p in g.players}
     actions = [{'index': i, 'action': a, 'name': names.get(a.player, 'Table')} for i, a in enumerate(g.hand.actions)] if g.hand else []
@@ -59,8 +60,10 @@ def context(session, tab, error='', notice=''):
             'pot': h.pot if h else 0, 'current_bet': h.current_bet if h else 0,
             'total': sum(p.balance for p in g.players), 'pots': pots,
             'can_undo': bool(receipt and g == receipt.after),
-            'can_start': sum(p.active and p.balance > 0 for p in g.players) >= 2,
-            'can_final': sum(p.active and p.balance % c.BUY_IN_UNIT != 0 for p in g.players) >= 2,
+            'initiated': initiated,
+            'can_initiate': not initiated and not h and sum(p.active for p in g.players) >= 2,
+            'can_start': initiated and sum(p.active and p.balance > 0 for p in g.players) >= 2,
+            'can_final': initiated and sum(p.active and p.balance % c.BUY_IN_UNIT != 0 for p in g.players) >= 2,
             'chart': chart_data(session.history, g), 'sessions': Session.objects.order_by('-pk'),
             'error': error, 'notice': notice, 'kinds': ['fold', 'check', 'call', 'raise_to', 'all_in', 'next_street']}
 
@@ -103,16 +106,15 @@ def change(request, pk, tab):
     pid = d.get('player', '')
     try:
         c.require(integer(d, 'version') == session.version, 'The game changed. Review the refreshed screen and try again.')
-        if op == 'add':
+        if op == 'initiate':
+            g = c.initiate_game(g)
+            history.append(snapshot(g, 'initiate', amount=c.BUY_IN_UNIT))
+        elif op == 'add':
             pid = uuid4().hex
             player_name = d.get('name', '').strip()
             c.require(0 < len(player_name) <= 40, 'Enter a player name (1–40 characters).')
             g = c.add_player(g, pid, player_name)
             history.append(snapshot(g, 'join', pid))
-            if d.get('amount', '').strip():
-                chips = integer(d, 'amount')
-                g = c.buy_in(g, pid, chips)
-                history.append(snapshot(g, 'buy_in', pid, chips))
         elif op == 'rename':
             player_name = d.get('name', '').strip()
             c.require(0 < len(player_name) <= 40, 'Enter a player name (1–40 characters).')
@@ -128,6 +130,7 @@ def change(request, pk, tab):
             ids[i], ids[j] = ids[j], ids[i]
             g = c.reorder_players(g, ids)
         elif op == 'buy_in':
+            c.require(c.is_initiated(g), 'Initiate the game before buying in.')
             chips = integer(d, 'amount')
             g = c.buy_in(g, pid, chips)
             history.append(snapshot(g, op, pid, chips))
@@ -135,11 +138,13 @@ def change(request, pk, tab):
             g = (c.leave_player if op == 'leave' else c.rejoin_player)(g, pid)
             history.append(snapshot(g, op, pid))
         elif op == 'ante':
+            c.require(c.is_initiated(g), 'The initial ante is fixed at 100. Initiate the game first.')
             g = c.set_ante(g, integer(d, 'amount'))
         elif op == 'session_name':
             name = d.get('name', '').strip()
             c.require(0 < len(name) <= 100, 'Enter a session name (1–100 characters).')
         elif op in ('start', 'start_final'):
+            c.require(c.is_initiated(g), 'Initiate the game in Settings first.')
             g = c.start_hand(g, final=op == 'start_final')
             seed = str(randbits(64))
         elif op == 'action':
@@ -182,6 +187,11 @@ def change(request, pk, tab):
         session.refresh_from_db()
         return respond(request, session, tab, error=str(e) if isinstance(e, c.GameError) else 'Database busy. Please retry.')
     session.refresh_from_db()
+    if op == 'initiate':
+        response = redirect('home', pk=pk)
+        if request.headers.get('HX-Request') == 'true':
+            return HttpResponse(headers={'HX-Redirect': response.url})
+        return response
     if request.headers.get('HX-Request') != 'true':
         return redirect(tab, pk=pk)
     return respond(request, session, tab, notice='Hand settled.' if op == 'settle' else '')

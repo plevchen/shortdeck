@@ -6,7 +6,7 @@ from game.services.calculations import (
     Action, Game, GameError, Player, act, add_player, allocate_pots,
     buy_in, buy_in_limit, cancel_hand, check_balance, edit_action, hand_view,
     leave_player, rejoin_player, rename_player, reorder_players, replace_actions,
-    set_ante, settle_hand, standings, start_hand, undo_hand,
+    set_ante, settle_hand, standings, start_hand, undo_hand, initiate_game, is_initiated,
 )
 
 
@@ -161,7 +161,7 @@ class GameTests(unittest.TestCase):
         self.assertEqual(buy_in_limit(g, 'B'), 20000)
         self.assertEqual(buy_in_limit(g, 'A'), 0)
         g = buy_in(g, 'B', 10000)
-        self.assertEqual(buy_in_limit(g, 'A'), 10000)
+        self.assertEqual(buy_in_limit(g, 'A'), 0)
 
     def test_ante_call_raise_fold(self):
         g = start_hand(game_with(10000, 10000, 10000))
@@ -331,3 +331,41 @@ class GameTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class InitiationTests(unittest.TestCase):
+    def test_fixed_starting_stacks_and_ante(self):
+        draft = Game(ante=300)
+        for pid in ('A', 'B', 'C'):
+            draft = add_player(draft, pid, pid)
+        self.assertFalse(is_initiated(draft))
+        g = initiate_game(draft)
+        self.assertTrue(is_initiated(g))
+        self.assertEqual(g.ante, 100)
+        self.assertEqual(g.hands_played, 0)
+        self.assertIsNone(g.hand)
+        self.assertEqual([p.balance for p in g.players], [5000]*3)
+        self.assertEqual([p.bought_in for p in g.players], [5000]*3)
+        self.assertEqual([p.net for p in g.players], [0]*3)
+        self.assertEqual([p.balance for p in draft.players], [0]*3)
+        check_balance(g)
+        self.assertEqual(hand_view(start_hand(g)).pot, 300)
+
+    def test_requires_two_active_players(self):
+        g = add_player(Game(), 'A', 'Alice')
+        with self.assertRaises(GameError):
+            initiate_game(g)
+        g = leave_player(add_player(g, 'B', 'Bob'), 'B')
+        with self.assertRaises(GameError):
+            initiate_game(g)
+        g = add_player(g, 'C', 'Carol')
+        self.assertEqual([p.balance for p in initiate_game(g).players], [5000,0,5000])
+
+    def test_cannot_initiate_twice_even_after_cashout(self):
+        g = initiate_game(add_player(add_player(Game(), 'A', 'Alice'), 'B', 'Bob'))
+        with self.assertRaises(GameError):
+            initiate_game(g)
+        g = leave_player(leave_player(g,'A'),'B')
+        self.assertTrue(is_initiated(g))
+        with self.assertRaises(GameError):
+            initiate_game(g)

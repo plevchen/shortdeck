@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PokerChips · {{ session.name }}</title>
-<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js" defer></script>
-<script src="https://cdn.plot.ly/plotly-3.0.1.min.js" defer></script>
+<script src="{% static 'game/tailwind.js' %}"></script>
+<script src="{% static 'game/htmx.js' %}" defer></script>
+<script src="{% static 'game/sortable.js' %}" defer></script>
+<script src="{% static 'game/plotly.js' %}" defer></script>
 <script src="{% static 'game/app.js' %}" defer></script>
 <style>
 :root { color-scheme: light; } body { font-variant-numeric: tabular-nums; }
@@ -20,7 +20,6 @@ input,select { min-width:0; } .htmx-request button { pointer-events:none; } .dra
 </head>
 <body class="min-h-full bg-slate-100 text-slate-900 antialiased">
 <header class="bg-slate-950 text-white"><div class="mx-auto flex max-w-[1800px] flex-wrap items-center gap-x-8 gap-y-2 px-5 py-4 lg:px-8">
-<a href="{% url 'home' session.pk %}" class="flex items-center gap-3 text-xl font-bold tracking-tight"><span class="grid size-10 place-items-center rounded-full border-2 border-emerald-400 bg-emerald-900 text-xl">♠</span>PokerChips</a>
 <nav class="flex items-center gap-2" aria-label="Main navigation"><a class="rounded-lg px-4 py-2 font-semibold {% if tab == 'home' %}bg-white/15 text-white{% else %}text-slate-300{% endif %}" href="{% url 'home' session.pk %}">Home</a><a class="rounded-lg px-4 py-2 font-semibold {% if tab == 'settings' %}bg-white/15 text-white{% else %}text-slate-300{% endif %}" href="{% url 'settings' session.pk %}">Settings</a></nav>
 <span class="ml-auto text-sm text-slate-300">Local scorekeeper</span></div></header>
 {% include 'game/workspace.html' %}

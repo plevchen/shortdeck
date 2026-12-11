@@ -171,21 +171,50 @@ def set_ante(game: Game, ante: int) -> Game:
 def buy_in_limit(game: Game, player_id: str) -> int | None:
     """None = unrestricted opening buy-in; 0 = no legal buy-in."""
     _between_hands(game)
-    require(_player(game, player_id).active, "Player has left the table.")
+
+    player = _player(game, player_id)
+    require(player.active, "Player has left the table.")
+
+    if player.balance != 0:
+        return 0
+
     if not any(p.bought_in for p in game.players):
         return None
-    highest = max((p.balance for p in game.players if p.id != player_id and p.active),
-                  default=0)
+
+    highest = max(
+        (p.balance for p in game.players if p.id != player_id and p.active),
+        default=0
+    )
+
     return highest // BUY_IN_UNIT * BUY_IN_UNIT
 
 
 def buy_in(game: Game, player_id: str, chips: int) -> Game:
     limit = buy_in_limit(game, player_id)
-    amount(chips, BUY_IN_UNIT, positive=True)
-    require(limit is None or chips <= limit,
-            f"Maximum buy-in is {limit:,} chips." if limit is not None else "Invalid buy-in.")
+
     p = _player(game, player_id)
-    return _update(game, replace(p, balance=p.balance + chips, bought_in=p.bought_in + chips))
+
+    require(
+        p.balance == 0,
+        "Buy-in is only allowed when the player has zero chips."
+    )
+
+    amount(chips, BUY_IN_UNIT, positive=True)
+
+    require(
+        limit is None or chips <= limit,
+        f"Maximum buy-in is {limit:,} chips."
+        if limit is not None else "Invalid buy-in."
+    )
+
+    return _update(
+        game,
+        replace(
+            p,
+            balance=p.balance + chips,
+            bought_in=p.bought_in + chips
+        )
+    )
 
 
 def leave_player(game: Game, player_id: str) -> Game:
@@ -207,6 +236,25 @@ def _participants(game: Game) -> dict[str, int]:
     require(game.hand is not None, "No open hand.")
     return {p.id: p.balance for p in game.players if p.active and p.balance > 0
             and (not game.hand.final or p.balance % BUY_IN_UNIT != 0)}
+
+
+def is_initiated(game: Game) -> bool:
+    """A funded session remains initiated even if everyone later cashes out."""
+    return any(p.bought_in > 0 for p in game.players)
+
+
+def initiate_game(game: Game) -> Game:
+    """Fund the starting roster exactly once; leave the first hand unopened."""
+    _between_hands(game)
+    require(not is_initiated(game) and game.hands_played == 0,
+            "This game has already been initiated.")
+    active = [p.id for p in game.players if p.active]
+    require(len(active) >= 2, "Add at least two active players before initiating the game.")
+    result = set_ante(game, CHIP)
+    for pid in active:
+        result = buy_in(result, pid, BUY_IN_UNIT)
+    check_balance(result)
+    return result
 
 
 def start_hand(game: Game, *, final: bool = False) -> Game:

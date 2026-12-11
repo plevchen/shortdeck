@@ -44,7 +44,8 @@ def chart_data(history, game):
         events = [e for e in history if p.id in e['players']]
         points = [{'x': e['hand'], 'balance': e['players'][p.id]['balance'],
                    'net': e['players'][p.id]['net'], 'label': e['kind'],
-                   'buyin': e['kind'] == 'buy_in' and e['player'] == p.id,
+                   'buyin': (e['kind'] == 'buy_in' and e['player'] == p.id)
+                             or (e['kind'] == 'initiate' and e['players'][p.id]['active']),
                    'amount': e['amount']} for e in events]
         # A cash-out is shown as the final stack dropping to zero in balance mode.
         traces.append({'name': p.name, 'id': p.id, 'active': p.active, 'color_index': first_seen.get(p.id, 0), 'points': points})

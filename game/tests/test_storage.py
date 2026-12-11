@@ -28,3 +28,14 @@ class StorageTests(unittest.TestCase):
         self.assertEqual([p['net'] for p in points],[0,0])
         self.assertEqual([p['balance'] for p in points],[0,10000])
         self.assertTrue(points[-1]['buyin'])
+
+    def test_initial_buyin_markers(self):
+        g=c.add_player(c.add_player(c.Game(),'A','Alice'),'B','Bob')
+        g=c.initiate_game(g)
+        history=[snapshot(g,'initiate',amount=c.BUY_IN_UNIT)]
+        for trace in chart_data(history,g):
+            self.assertEqual(trace['points'][0]['x'],0)
+            self.assertEqual(trace['points'][0]['balance'],5000)
+            self.assertEqual(trace['points'][0]['net'],0)
+            self.assertTrue(trace['points'][0]['buyin'])
+            self.assertEqual(trace['points'][0]['amount'],5000)
