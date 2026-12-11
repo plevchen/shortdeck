@@ -1,7 +1,7 @@
 from secrets import randbits
 from uuid import uuid4
 from django.db.models import F
-from django.db import OperationalError
+from django.db import OperationalError, transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -35,6 +35,16 @@ def context(session, tab, error='', notice=''):
     h = c.hand_view(g) if g.hand else None
     initiated = c.is_initiated(g)
     rows = list(c.standings(g))
+    # Derive UI state from the replayable action log, never from browser state.
+    last_actions = {}
+    street_actions = {}
+    if g.hand and not g.hand.final:
+        for index, action in enumerate(g.hand.actions):
+            if action.kind == 'next_street':
+                street_actions.clear()
+            else:
+                last_actions[action.player] = (index, action)
+                street_actions[action.player] = (index, action)
     for r in rows:
         pid = r['id']
         r['participating'] = bool(h and pid in h.remaining)
@@ -51,6 +61,25 @@ def context(session, tab, error='', notice=''):
         r['unlimited'] = r['limit'] is None
         r['can_buy'] = initiated and r['active'] and not h and (r['unlimited'] or r['limit'] >= c.BUY_IN_UNIT)
         r['residual'] = r['balance'] % c.BUY_IN_UNIT
+        r['action_status'] = ''
+        r['edit_action'] = None
+        r['show_actions'] = False
+        if h and not g.hand.final and r['participating']:
+            # Folds and all-ins persist across streets. Matched bets/checks
+            # apply only to the current street. A new raise reopens action.
+            latest = last_actions.get(pid) if r['folded'] or r['balance'] == 0 else street_actions.get(pid)
+            if r['folded']:
+                r['action_status'] = 'Folded'
+            elif r['balance'] == 0:
+                r['action_status'] = 'All-in'
+            elif latest and r['to_call'] == 0:
+                r['action_status'] = {
+                    'check': 'Checked', 'call': 'Called', 'raise_to': 'Raised',
+                }.get(latest[1].kind, '')
+            if latest:
+                index, action = latest
+                r['edit_action'] = {'index': index, 'kind': action.kind, 'value': action.value}
+            r['show_actions'] = r['can_act'] and not r['action_status']
     names = {p.id: p.name for p in g.players}
     actions = [{'index': i, 'action': a, 'name': names.get(a.player, 'Table')} for i, a in enumerate(g.hand.actions)] if g.hand else []
     receipt = decode_receipt(session.last_receipt) if session.last_receipt else None
@@ -68,9 +97,17 @@ def context(session, tab, error='', notice=''):
             'error': error, 'notice': notice, 'kinds': ['fold', 'check', 'call', 'raise_to', 'all_in', 'next_street']}
 
 
-def respond(request, session, tab, error='', notice=''):
-    template = 'game/workspace.html' if request.headers.get('HX-Request') == 'true' else 'game/base.html'
-    return render(request, template, context(session, tab, error, notice))
+def respond(request, session, tab, error='', notice='', settlement_error=''):
+    template = (
+        'game/workspace.html'
+        if request.headers.get('HX-Request') == 'true'
+        else 'game/base.html'
+    )
+
+    ctx = context(session, tab, error, notice)
+    ctx['settlement_error'] = settlement_error
+
+    return render(request, template, ctx)
 
 
 @require_GET
@@ -106,7 +143,20 @@ def change(request, pk, tab):
     pid = d.get('player', '')
     try:
         c.require(integer(d, 'version') == session.version, 'The game changed. Review the refreshed screen and try again.')
-        if op == 'initiate':
+        if op == 'delete_session':
+            c.require(tab == 'settings', 'Delete sessions from Settings.')
+            c.require(d.get('confirm_delete') == 'yes', 'Confirm session deletion first.')
+            with transaction.atomic():
+                deleted, _ = Session.objects.filter(pk=pk, version=session.version).delete()
+                c.require(deleted == 1, 'The game changed. Review the refreshed screen and try again.')
+                next_session = Session.objects.order_by('-pk').first()
+                if next_session is None:
+                    next_session = Session.objects.create(name=default_name(), state=encode(c.Game()))
+            response = redirect('settings', pk=next_session.pk)
+            if request.headers.get('HX-Request') == 'true':
+                return HttpResponse(headers={'HX-Redirect': response.url})
+            return response
+        elif op == 'initiate':
             g = c.initiate_game(g)
             history.append(snapshot(g, 'initiate', amount=c.BUY_IN_UNIT))
         elif op == 'add':
@@ -160,9 +210,32 @@ def change(request, pk, tab):
             g = c.cancel_hand(g)
             seed = ''
         elif op == 'settle':
-            c.require(g.hand is not None, 'No open hand.')
-            ranks = {p: integer(d, f'rank_{p}') for p in c.hand_view(g).live if d.get(f'rank_{p}', '').strip()}
-            g, result = c.settle_hand(g, ranks, seed=int(seed) if seed else randbits(64))
+            try:
+                c.require(g.hand is not None, 'No open hand.')
+
+                ranks = {
+                    p: integer(d, f'rank_{p}')
+                    for p in c.hand_view(g).live
+                    if d.get(f'rank_{p}', '').strip()
+                }
+
+                g, result = c.settle_hand(
+                    g,
+                    ranks,
+                    seed=int(seed) if seed else randbits(64)
+                )
+
+            except c.GameError as e:
+                if tab != 'home' or g.hand is None:
+                    raise
+
+                return respond(
+                    request,
+                    session,
+                    tab,
+                    settlement_error=str(e)
+                )
+
             receipt = encode(result)
             history.append(snapshot(g, 'hand', receipt=result))
             seed = ''

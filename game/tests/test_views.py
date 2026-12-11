@@ -110,3 +110,100 @@ class GameViewsTests(TestCase):
         client=Client(enforce_csrf_checks=True)
         response=client.post(reverse('change',args=[self.s.pk,'home']),{'op':'start','version':0})
         self.assertEqual(response.status_code,403)
+
+    def test_row_status_and_reopening_after_raise(self):
+        from game.views import context
+        a, b, cc = self.roster()
+        self.post('start')
+
+        def row(pid):
+            self.s.refresh_from_db()
+            return next(r for r in context(self.s, 'home')['rows'] if r['id'] == pid)
+
+        self.assertTrue(row(a)['show_actions'])
+        self.post('action', kind='check', player=a)
+        self.assertEqual(row(a)['action_status'], 'Checked')
+        self.assertFalse(row(a)['show_actions'])
+        self.assertEqual(row(a)['edit_action']['index'], 0)
+        self.post('action', kind='raise_to', player=b, amount=500)
+        self.assertEqual(row(b)['action_status'], 'Raised')
+        self.assertFalse(row(b)['show_actions'])
+        self.assertTrue(row(a)['show_actions'])
+        self.assertEqual(row(a)['to_call'], 500)
+        self.post('action', kind='call', player=a)
+        self.assertEqual(row(a)['action_status'], 'Called')
+        self.post('action', kind='fold', player=cc)
+        self.assertEqual(row(cc)['action_status'], 'Folded')
+        self.assertEqual(row(cc)['edit_action']['index'], 3)
+        self.post('action', kind='next_street')
+        self.assertTrue(row(a)['show_actions'])
+        self.assertTrue(row(b)['show_actions'])
+        self.assertEqual(row(cc)['action_status'], 'Folded')
+        self.post('action', kind='all_in', player=b)
+        self.assertEqual(row(b)['action_status'], 'All-in')
+        self.assertFalse(row(b)['show_actions'])
+        self.assertEqual(row(b)['edit_action']['index'], 5)
+        self.post('edit', index=5, kind='raise_to', player=b, amount=1000)
+        self.assertEqual(row(b)['action_status'], 'Raised')
+        self.assertEqual(row(a)['to_call'], 1000)
+        self.assertTrue(row(a)['show_actions'])
+
+    def test_fold_correction_restores_buttons(self):
+        from game.views import context
+        a, b, cc = self.roster()
+        self.post('start')
+        response = self.post('action', kind='fold', player=a)
+        self.assertContains(response, 'data-edit-action="0"')
+        self.assertContains(response, 'id="action-editor-0"')
+        self.post('delete_action', index=0)
+        self.s.refresh_from_db()
+        row = next(r for r in context(self.s, 'home')['rows'] if r['id'] == a)
+        self.assertTrue(row['show_actions'])
+        self.assertFalse(row['folded'])
+        self.assertEqual(row['action_status'], '')
+
+    def test_start_renders_all_betting_buttons(self):
+        self.roster()
+        response = self.post('start')
+        for kind in ('fold', 'check', 'raise_to', 'all_in'):
+            self.assertContains(response, f'name="kind" value="{kind}"', count=3)
+        self.assertNotContains(response, 'id="progress-legend"')
+        self.assertNotContains(response, 'Enter 1 for the winner')
+        self.assertContains(response, 'placeholder="Rank"', count=3)
+
+    def test_player_row_with_older_view_context(self):
+        from django.template.loader import render_to_string
+        from game.views import context
+        self.roster()
+        self.post('start')
+        self.s.refresh_from_db()
+        ctx = context(self.s, 'home')
+        ctx['r'] = ctx['rows'][0].copy()
+        for key in ('show_actions', 'action_status', 'edit_action'):
+            ctx['r'].pop(key, None)
+        ctx['change_url'] = reverse('change', args=[self.s.pk, 'home'])
+        html = render_to_string('game/player_row.html', ctx)
+        self.assertIn('name="kind" value="fold"', html)
+        self.assertIn('name="kind" value="check"', html)
+
+    def test_delete_session_requires_confirmation_and_current_version(self):
+        self.roster()
+        other = Session.objects.create(name='Keep this', state=encode(c.Game()))
+        url = reverse('change', args=[self.s.pk, 'settings'])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertContains(self.post('delete_session', tab='settings'), 'Confirm session deletion')
+        self.assertContains(self.post('delete_session', tab='settings', version=0, confirm_delete='yes'), 'The game changed')
+        self.assertContains(self.post('delete_session', confirm_delete='yes'), 'Delete sessions from Settings')
+        self.assertTrue(Session.objects.filter(pk=self.s.pk).exists())
+        response = self.post('delete_session', tab='settings', confirm_delete='yes')
+        self.assertEqual(response['HX-Redirect'], reverse('settings', args=[other.pk]))
+        self.assertFalse(Session.objects.filter(pk=self.s.pk).exists())
+        self.assertTrue(Session.objects.filter(pk=other.pk).exists())
+
+    def test_delete_last_session_creates_empty_replacement(self):
+        old_pk = self.s.pk
+        response = self.post('delete_session', tab='settings', confirm_delete='yes')
+        replacement = Session.objects.get()
+        self.assertNotEqual(replacement.pk, old_pk)
+        self.assertEqual(decode_game(replacement.state), c.Game())
+        self.assertEqual(response['HX-Redirect'], reverse('settings', args=[replacement.pk]))

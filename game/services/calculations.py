@@ -394,7 +394,10 @@ def _winners(eligible: tuple[str, ...], ranks: Mapping[str, int]) -> tuple[str, 
     if len(eligible) == 1:
         return eligible
     ranked = [p for p in eligible if p in ranks]
-    require(bool(ranked), "Enter at least one winner rank for each contested pot: " + ', '.join(eligible))
+    require(
+        bool(ranked),
+        "Enter at least one winner rank for each contested pot."
+    )
     best = min(ranks[p] for p in ranked)
     return tuple(p for p in ranked if ranks[p] == best)
 

@@ -1,0 +1,80 @@
+<td class="relative px-3 py-3 {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}">
+    <span class="block max-w-28 break-words text-lg font-semibold {% if not r.active %}text-gray-400{% else %}text-gray-800{% endif %}">{{ r.name }}</span>
+    <span class="whitespace-nowrap text-xs text-gray-500">
+        {% if not r.active %}Left table
+        {% elif r.folded %}
+        {% elif g.hand.final and not r.participating %}Not in final
+        {% elif r.participating and r.balance == 0 %}{% if not r.action_status %}All-in{% endif %}
+        {% elif not g.hand and r.balance == 0 %}Needs buy-in
+        {% elif r.participating %}Street bet: <span data-chips>{{ r.street_bet }}</span>
+        {% endif %}
+    </span>
+</td>
+<td class="relative whitespace-nowrap px-2 py-3 text-right text-lg font-semibold {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}" data-chips>{{ r.balance }}</td>
+<td class="relative whitespace-nowrap px-2 py-3 text-right font-medium {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}" data-chips>{{ r.committed }}</td>
+<td class="px-3 py-3">
+    {% if r.can_act and not r.action_status %}
+        <div class="flex flex-wrap items-center gap-x-1.5 gap-y-2">
+            <form method="post" action="{{ change_url }}" class="flex items-center gap-1.5">
+                {% include 'game/hidden.html' %}
+                <input type="hidden" name="op" value="action">
+                <input type="hidden" name="player" value="{{ r.id }}">
+                <button type="submit" name="kind" value="fold"
+                        class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-red-400 bg-white px-2.5 py-1.5 text-sm font-medium text-red-400 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-400">
+                    {% include 'game/icon.html' with icon='fold' %} Fold
+                </button>
+                {% if r.to_call %}
+                    <button type="submit" name="kind" value="call"
+                            class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-emerald-400 bg-white px-2.5 py-1.5 text-sm font-medium text-emerald-400 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-400">
+                        Call <span data-chips>{{ r.to_call }}</span>
+                    </button>
+                {% else %}
+                    <button type="submit" name="kind" value="check"
+                            class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-emerald-400 bg-white px-2.5 py-1.5 text-sm font-medium text-emerald-400 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-400">
+                        {% include 'game/icon.html' with icon='check' %} Check
+                    </button>
+                {% endif %}
+            </form>
+            <div class="flex flex-wrap items-center gap-1.5 border-l border-gray-200 pl-2">
+                {% if r.can_raise %}
+                    <form method="post" action="{{ change_url }}" class="flex items-center gap-1.5">
+                        {% include 'game/hidden.html' %}
+                        <input type="hidden" name="op" value="action">
+                        <input type="hidden" name="player" value="{{ r.id }}">
+                        <input type="hidden" name="kind" value="raise_to">
+                        <input data-1p-ignore autocomplete="off" type="number" name="amount"
+                               class="w-20 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 outline-none focus:border-[#43AEFF] focus:ring-2 focus:ring-sky-100"
+                               aria-label="Raise to total for {{ r.name }}" title="Total bet for this street (maximum {{ r.max_raise }})"
+                               min="{{ r.suggested_raise }}" max="{{ r.max_raise }}" step="100" value="{{ r.suggested_raise }}" required>
+                        <button type="submit" class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-sky-400 bg-white px-2.5 py-1.5 text-sm font-medium text-sky-400 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-400">
+                            {% include 'game/icon.html' with icon='raise' %} Raise
+                        </button>
+                    </form>
+                {% endif %}
+                <form method="post" action="{{ change_url }}">
+                    {% include 'game/hidden.html' %}
+                    <input type="hidden" name="op" value="action">
+                    <input type="hidden" name="player" value="{{ r.id }}">
+                    <button type="submit" name="kind" value="all_in" {% if not r.can_all_in %}disabled{% endif %}
+                            class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-blue-700 bg-white px-2.5 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-40">
+                        {% include 'game/icon.html' with icon='all_in' %} All-in
+                    </button>
+                </form>
+            </div>
+        </div>
+    {% elif r.action_status %}
+        <div class="flex items-center gap-3">
+            <span class="font-medium text-gray-900 {% if r.folded %}line-through decoration-gray-500{% endif %}">{{ r.action_status }}{% if r.action_status == 'Raised' %} <span data-chips>{{ r.street_bet }}</span>{% endif %}</span>
+            {% if r.edit_action %}
+                <button type="button" data-edit-action="{{ r.edit_action.index }}" title="Edit {{ r.name }}'s action" aria-label="Edit {{ r.name }}'s action"
+                        class="inline-flex cursor-pointer items-center justify-center rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-[#43AEFF] focus-visible:outline-2 focus-visible:outline-[#43AEFF]">
+                    {% include 'game/icon.html' with icon='edit' %}
+                </button>
+            {% endif %}
+        </div>
+    {% elif not g.hand and r.can_buy %}
+        <a href="{% url 'settings' session.pk %}" hx-boost="false" class="text-sm font-medium text-[#1669b2] hover:underline">Buy-in / edit</a>
+    {% else %}
+        <span class="text-gray-400">—</span>
+    {% endif %}
+</td>
