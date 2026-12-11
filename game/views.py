@@ -1,0 +1,187 @@
+from secrets import randbits
+from uuid import uuid4
+from django.db.models import F
+from django.db import OperationalError
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_POST
+from .models import Session
+from .services import calculations as c
+from .services.storage import encode, decode_game, decode_receipt, snapshot, chart_data
+
+
+def default_name():
+    return timezone.localdate().strftime('%b %d, %Y')
+
+
+@require_GET
+def index(request):
+    session = Session.objects.order_by('-pk').first()
+    if session is None:
+        session, _ = Session.objects.get_or_create(pk=1, defaults={'name': default_name(), 'state': encode(c.Game())})
+    return redirect('home', pk=session.pk)
+
+
+@require_POST
+def new_session(request):
+    name = request.POST.get('name', '').strip()[:100] or default_name()
+    session = Session.objects.create(name=name, state=encode(c.Game()))
+    return redirect('settings', pk=session.pk)
+
+
+def context(session, tab, error='', notice=''):
+    g = decode_game(session.state)
+    h = c.hand_view(g) if g.hand else None
+    rows = list(c.standings(g))
+    for r in rows:
+        pid = r['id']
+        r['participating'] = bool(h and pid in h.remaining)
+        r['live'] = bool(h and pid in h.live)
+        r['folded'] = bool(h and pid in h.folded)
+        r['can_act'] = bool(h and not g.hand.final and pid in h.live and h.remaining[pid] > 0 and len(h.live) > 1)
+        r['can_raise'] = bool(r['can_act'] and h.max_raise_to(pid) > h.current_bet and any(h.remaining[q] > 0 for q in h.live if q != pid))
+        r['to_call'] = h.to_call(pid) if r['live'] else 0
+        r['can_all_in'] = bool(r['can_act'] and (r['can_raise'] or r['to_call'] == r['balance']))
+        r['max_raise'] = h.max_raise_to(pid) if r['live'] else 0
+        r['suggested_raise'] = (h.current_bet + c.CHIP) if h else 0
+        r['street_bet'] = h.street_bets.get(pid, 0) if h else 0
+        r['limit'] = c.buy_in_limit(g, pid) if not h and r['active'] else 0
+        r['unlimited'] = r['limit'] is None
+        r['can_buy'] = r['active'] and not h and (r['unlimited'] or r['limit'] >= c.BUY_IN_UNIT)
+        r['residual'] = r['balance'] % c.BUY_IN_UNIT
+    names = {p.id: p.name for p in g.players}
+    actions = [{'index': i, 'action': a, 'name': names.get(a.player, 'Table')} for i, a in enumerate(g.hand.actions)] if g.hand else []
+    receipt = decode_receipt(session.last_receipt) if session.last_receipt else None
+    pots = [{'kind': p.kind, 'amount': p.amount, 'awards': [(names.get(pid, pid), v) for pid, v in p.awards]} for p in receipt.settlement.pots] if receipt else []
+    return {'session': session, 'tab': tab, 'g': g, 'h': h, 'rows': rows, 'actions': actions,
+            'street_name': ['Preflop', 'Flop', 'Turn', 'River'][h.street] if h else '',
+            'pot': h.pot if h else 0, 'current_bet': h.current_bet if h else 0,
+            'total': sum(p.balance for p in g.players), 'pots': pots,
+            'can_undo': bool(receipt and g == receipt.after),
+            'can_start': sum(p.active and p.balance > 0 for p in g.players) >= 2,
+            'can_final': sum(p.active and p.balance % c.BUY_IN_UNIT != 0 for p in g.players) >= 2,
+            'chart': chart_data(session.history, g), 'sessions': Session.objects.order_by('-pk'),
+            'error': error, 'notice': notice, 'kinds': ['fold', 'check', 'call', 'raise_to', 'all_in', 'next_street']}
+
+
+def respond(request, session, tab, error='', notice=''):
+    template = 'game/workspace.html' if request.headers.get('HX-Request') == 'true' else 'game/base.html'
+    return render(request, template, context(session, tab, error, notice))
+
+
+@require_GET
+def page(request, pk, tab):
+    return respond(request, get_object_or_404(Session, pk=pk), tab)
+
+
+def integer(data, key):
+    try:
+        return int(data.get(key, ''))
+    except (TypeError, ValueError):
+        raise c.GameError(f'Enter a valid whole number for {key.replace("_", " ")}.') from None
+
+
+def action_from(data):
+    kind = data.get('kind', '')
+    return c.Action(kind, None if kind == 'next_street' else data.get('player'),
+                    integer(data, 'amount') if kind == 'raise_to' else None)
+
+
+@require_POST
+def change(request, pk, tab):
+    if tab not in ('home', 'settings'):
+        raise Http404
+    session = get_object_or_404(Session, pk=pk)
+    d = request.POST
+    g = decode_game(session.state)
+    history = list(session.history)
+    receipt = session.last_receipt
+    seed = session.pending_seed
+    name = session.name
+    op = d.get('op')
+    pid = d.get('player', '')
+    try:
+        c.require(integer(d, 'version') == session.version, 'The game changed. Review the refreshed screen and try again.')
+        if op == 'add':
+            pid = uuid4().hex
+            player_name = d.get('name', '').strip()
+            c.require(0 < len(player_name) <= 40, 'Enter a player name (1–40 characters).')
+            g = c.add_player(g, pid, player_name)
+            history.append(snapshot(g, 'join', pid))
+            if d.get('amount', '').strip():
+                chips = integer(d, 'amount')
+                g = c.buy_in(g, pid, chips)
+                history.append(snapshot(g, 'buy_in', pid, chips))
+        elif op == 'rename':
+            player_name = d.get('name', '').strip()
+            c.require(0 < len(player_name) <= 40, 'Enter a player name (1–40 characters).')
+            g = c.rename_player(g, pid, player_name)
+        elif op == 'reorder':
+            g = c.reorder_players(g, d.get('order', '').split(','))
+        elif op == 'move':
+            ids = [p.id for p in g.players]
+            c.require(pid in ids, 'Unknown player.')
+            i = ids.index(pid)
+            j = i + integer(d, 'direction')
+            c.require(0 <= j < len(ids), 'Already at the end of the seating order.')
+            ids[i], ids[j] = ids[j], ids[i]
+            g = c.reorder_players(g, ids)
+        elif op == 'buy_in':
+            chips = integer(d, 'amount')
+            g = c.buy_in(g, pid, chips)
+            history.append(snapshot(g, op, pid, chips))
+        elif op in ('leave', 'rejoin'):
+            g = (c.leave_player if op == 'leave' else c.rejoin_player)(g, pid)
+            history.append(snapshot(g, op, pid))
+        elif op == 'ante':
+            g = c.set_ante(g, integer(d, 'amount'))
+        elif op == 'session_name':
+            name = d.get('name', '').strip()
+            c.require(0 < len(name) <= 100, 'Enter a session name (1–100 characters).')
+        elif op in ('start', 'start_final'):
+            g = c.start_hand(g, final=op == 'start_final')
+            seed = str(randbits(64))
+        elif op == 'action':
+            g = c.act(g, action_from(d))
+        elif op == 'edit':
+            g = c.edit_action(g, integer(d, 'index'), action_from(d))
+        elif op == 'delete_action':
+            g = c.edit_action(g, integer(d, 'index'), None)
+        elif op == 'undo_action':
+            c.require(g.hand is not None and bool(g.hand.actions), 'No action to undo.')
+            g = c.edit_action(g, len(g.hand.actions)-1, None)
+        elif op == 'cancel':
+            g = c.cancel_hand(g)
+            seed = ''
+        elif op == 'settle':
+            c.require(g.hand is not None, 'No open hand.')
+            ranks = {p: integer(d, f'rank_{p}') for p in c.hand_view(g).live if d.get(f'rank_{p}', '').strip()}
+            g, result = c.settle_hand(g, ranks, seed=int(seed) if seed else randbits(64))
+            receipt = encode(result)
+            history.append(snapshot(g, 'hand', receipt=result))
+            seed = ''
+        elif op == 'undo_hand':
+            c.require(receipt is not None, 'No completed hand to undo.')
+            result = decode_receipt(receipt)
+            g = c.undo_hand(g, result)
+            c.require(bool(history) and history[-1]['kind'] == 'hand', 'History does not match the latest hand.')
+            history.pop()
+            receipt = next((e['receipt'] for e in reversed(history) if e['kind'] == 'hand'), None)
+            seed = str(result.seed)
+        else:
+            raise c.GameError('Unknown operation.')
+        c.check_balance(g)
+        # One conditional SQL UPDATE commits all JSON and the revision atomically.
+        # Stale tabs or repeat submissions cannot spend chips twice.
+        updated = Session.objects.filter(pk=pk, version=session.version).update(
+            state=encode(g), history=history, last_receipt=receipt, pending_seed=seed,
+            name=name, version=F('version')+1)
+        c.require(updated == 1, 'The game changed. Review the refreshed screen and try again.')
+    except (c.GameError, OperationalError) as e:
+        session.refresh_from_db()
+        return respond(request, session, tab, error=str(e) if isinstance(e, c.GameError) else 'Database busy. Please retry.')
+    session.refresh_from_db()
+    if request.headers.get('HX-Request') != 'true':
+        return redirect(tab, pk=pk)
+    return respond(request, session, tab, notice='Hand settled.' if op == 'settle' else '')

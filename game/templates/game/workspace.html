@@ -1,0 +1,11 @@
+<main id="workspace" class="mx-auto max-w-[1800px] px-4 py-6 lg:px-8" hx-boost="true" hx-target="#workspace" hx-swap="outerHTML show:none" hx-sync="#workspace:drop" hx-push-url="false">
+{% url 'change' session.pk tab as change_url %}
+<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+<div><p class="text-xs font-bold uppercase tracking-widest text-slate-500">Game session</p><h1 class="text-3xl font-bold tracking-tight">{{ session.name }}</h1></div>
+<div class="flex items-center gap-2 text-sm"><span class="rounded-full bg-emerald-100 px-3 py-1 font-semibold text-emerald-800">{{ g.hands_played }} completed</span><span class="rounded-full bg-white px-3 py-1 text-slate-600">Ante {{ g.ante }}</span></div>
+</div>
+{% if error %}<div role="alert" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-4 font-medium text-rose-800">{{ error }}</div>{% endif %}
+{% if notice %}<div role="status" class="mb-4 rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-800">{{ notice }}</div>{% endif %}
+{% if tab == 'home' %}{% include 'game/home.html' %}{% else %}{% include 'game/settings.html' %}{% endif %}
+<footer class="mt-5 text-xs text-slate-500">All amounts in chips · denomination 100 · buy-in unit 5,000 · revision {{ session.version }}</footer>
+</main>

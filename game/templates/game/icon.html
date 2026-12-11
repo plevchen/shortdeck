@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="size-4 shrink-0" aria-hidden="true">
+{% if icon == 'fold' %}<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>
+{% elif icon == 'raise' %}<path d="m4.5 14.25 7.5-7.5 7.5 7.5m-15 5.25 7.5-7.5 7.5 7.5"/>
+{% elif icon == 'edit' %}<path d="m16.862 4.487 2.651 2.651M4 20l4.5-1 12-12a1.875 1.875 0 0 0-2.651-2.651l-12 12L4 20Z"/>
+{% elif icon == 'money' %}<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>
+{% elif icon == 'drag' %}<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="4"/>
+{% elif icon == 'undo' %}<path d="M9 9 4 14l5 5M4 14h11a5 5 0 0 0 0-10"/>
+{% else %}<path d="M12 5v14M5 12h14"/>{% endif %}
+</svg>

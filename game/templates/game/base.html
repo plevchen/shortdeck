@@ -1,0 +1,28 @@
+{% load static %}<!doctype html>
+<html lang="en" class="h-full">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokerChips · {{ session.name }}</title>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js" defer></script>
+<script src="https://cdn.plot.ly/plotly-3.0.1.min.js" defer></script>
+<script src="{% static 'game/app.js' %}" defer></script>
+<style>
+:root { color-scheme: light; } body { font-variant-numeric: tabular-nums; }
+button, summary { cursor: pointer; } button:disabled { cursor:not-allowed; opacity:.4; }
+input,select { min-width:0; } .htmx-request button { pointer-events:none; } .drag-handle { cursor:grab; touch-action:none; }
+.btn {display:inline-flex;align-items:center;justify-content:center;gap:.35rem;padding:.5rem .75rem;border-radius:.55rem;border:1px solid #cbd5e1;background:#fff;font-weight:600;white-space:nowrap;font-size:.875rem;}
+.btn:hover:not(:disabled){filter:brightness(.95)} .primary{background:#166534;color:white;border-color:#166534;} .danger{background:#fff1f2;color:#be123c;border-color:#fecdd3;} .blue{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;}
+.field {border:1px solid #cbd5e1;border-radius:.5rem;padding:.5rem .65rem;background:white;width:100%;} .field:focus {outline:2px solid #86efac;outline-offset:1px;}
+.panel{border:1px solid #e2e8f0;border-radius:1rem;background:white;box-shadow:0 1px 2px #0f172a08;} .mono{font-variant-numeric:tabular-nums;} .muted{color:#64748b;} .ghost{opacity:.45;} .sortable-ghost{opacity:.3;background:#dcfce7;}
+</style>
+</head>
+<body class="min-h-full bg-slate-100 text-slate-900 antialiased">
+<header class="bg-slate-950 text-white"><div class="mx-auto flex max-w-[1800px] flex-wrap items-center gap-x-8 gap-y-2 px-5 py-4 lg:px-8">
+<a href="{% url 'home' session.pk %}" class="flex items-center gap-3 text-xl font-bold tracking-tight"><span class="grid size-10 place-items-center rounded-full border-2 border-emerald-400 bg-emerald-900 text-xl">♠</span>PokerChips</a>
+<nav class="flex items-center gap-2" aria-label="Main navigation"><a class="rounded-lg px-4 py-2 font-semibold {% if tab == 'home' %}bg-white/15 text-white{% else %}text-slate-300{% endif %}" href="{% url 'home' session.pk %}">Home</a><a class="rounded-lg px-4 py-2 font-semibold {% if tab == 'settings' %}bg-white/15 text-white{% else %}text-slate-300{% endif %}" href="{% url 'settings' session.pk %}">Settings</a></nav>
+<span class="ml-auto text-sm text-slate-300">Local scorekeeper</span></div></header>
+{% include 'game/workspace.html' %}
+<noscript><p class="p-4">JavaScript is required for HTMX, draggable seating and charts. Basic form submissions still work.</p></noscript>
+</body></html>

@@ -1,0 +1,464 @@
+"""PokerChips: immutable, standard-library-only calculation engine.
+
+Balances are integer chip amounts. No database, I/O or global random state.
+The operator supplies a settlement seed; save it with the completed hand.
+"""
+from dataclasses import dataclass, replace
+from random import Random
+from typing import Mapping, Iterable
+
+CHIP = 100
+BUY_IN_UNIT = 5_000
+
+
+class GameError(ValueError):
+    """Invalid operator input or game state."""
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise GameError(message)
+
+
+def amount(value: int, unit: int = CHIP, *, positive: bool = False) -> None:
+    require(type(value) is int and value >= (unit if positive else 0)
+            and value % unit == 0,
+            f"Amount must be a {'positive' if positive else 'nonnegative'} multiple of {unit:,}.")
+
+
+@dataclass(frozen=True)
+class Player:
+    id: str
+    name: str
+    balance: int = 0  # settled stack (before any open hand)
+    bought_in: int = 0
+    cashed_out: int = 0
+    active: bool = True
+
+    @property
+    def net(self) -> int:
+        return self.balance + self.cashed_out - self.bought_in
+
+
+@dataclass(frozen=True)
+class Action:
+    kind: str  # fold, check, call, raise_to, all_in, next_street
+    player: str | None = None
+    value: int | None = None  # raise_to = TOTAL commitment on current street
+
+
+@dataclass(frozen=True)
+class Hand:
+    final: bool = False
+    actions: tuple[Action, ...] = ()
+
+
+@dataclass(frozen=True)
+class Game:
+    players: tuple[Player, ...] = ()  # seating order
+    ante: int = 100
+    hands_played: int = 0
+    hand: Hand | None = None
+
+
+@dataclass(frozen=True)
+class HandView:
+    # All mappings are fresh derived copies, never stored in Game.
+    remaining: dict[str, int]
+    contributions: dict[str, int]
+    street_bets: dict[str, int]
+    folded: frozenset[str]
+    street: int
+
+    @property
+    def pot(self) -> int:
+        return sum(self.contributions.values())
+
+    @property
+    def live(self) -> frozenset[str]:
+        return frozenset(self.remaining) - self.folded
+
+    @property
+    def current_bet(self) -> int:
+        return max(self.street_bets.values(), default=0)
+
+    def to_call(self, player: str) -> int:
+        require(player in self.live, "Player is not in the hand.")
+        return min(self.remaining[player], self.current_bet - self.street_bets[player])
+
+    def max_raise_to(self, player: str) -> int:
+        require(player in self.live, "Player is not in the hand.")
+        return self.street_bets[player] + self.remaining[player]
+
+
+@dataclass(frozen=True)
+class Pot:
+    amount: int
+    contributors: tuple[str, ...]  # union of contributors across merged layers
+    eligible: tuple[str, ...]
+    awards: tuple[tuple[str, int], ...]
+    kind: str  # main, side, uncalled, final
+
+
+@dataclass(frozen=True)
+class Settlement:
+    pots: tuple[Pot, ...]
+    winnings: tuple[tuple[str, int], ...]
+    refunds: tuple[tuple[str, int], ...]
+
+
+@dataclass(frozen=True)
+class Receipt:
+    before: Game  # open hand with original actions, for undo/correction
+    after: Game
+    ranks: tuple[tuple[str, int], ...]
+    seed: int
+    settlement: Settlement
+
+
+def _player(game: Game, player_id: str) -> Player:
+    for p in game.players:
+        if p.id == player_id:
+            return p
+    raise GameError(f"Unknown player: {player_id}.")
+
+
+def _between_hands(game: Game) -> None:
+    require(game.hand is None, "Complete or cancel the open hand first.")
+
+
+def _update(game: Game, player: Player) -> Game:
+    result = replace(game, players=tuple(player if p.id == player.id else p
+                                         for p in game.players))
+    check_balance(result)
+    return result
+
+
+def add_player(game: Game, player_id: str, name: str) -> Game:
+    _between_hands(game)
+    require(isinstance(player_id, str) and bool(player_id.strip()), "Player ID is required.")
+    require(isinstance(name, str) and bool(name.strip()), "Player name is required.")
+    require(all(p.id != player_id for p in game.players), "Player ID already exists.")
+    result = replace(game, players=game.players + (Player(player_id, name.strip()),))
+    check_balance(result)
+    return result
+
+
+def rename_player(game: Game, player_id: str, name: str) -> Game:
+    _between_hands(game)
+    require(isinstance(name, str) and bool(name.strip()), "Player name is required.")
+    return _update(game, replace(_player(game, player_id), name=name.strip()))
+
+
+def reorder_players(game: Game, ids: Iterable[str]) -> Game:
+    _between_hands(game)
+    ids = tuple(ids)
+    require(len(ids) == len(game.players) and set(ids) == {p.id for p in game.players},
+            "Seating order must contain each player exactly once.")
+    result = replace(game, players=tuple(_player(game, i) for i in ids))
+    check_balance(result)
+    return result
+
+
+def set_ante(game: Game, ante: int) -> Game:
+    _between_hands(game)
+    amount(ante, positive=True)
+    result = replace(game, ante=ante)
+    check_balance(result)
+    return result
+
+
+def buy_in_limit(game: Game, player_id: str) -> int | None:
+    """None = unrestricted opening buy-in; 0 = no legal buy-in."""
+    _between_hands(game)
+    require(_player(game, player_id).active, "Player has left the table.")
+    if not any(p.bought_in for p in game.players):
+        return None
+    highest = max((p.balance for p in game.players if p.id != player_id and p.active),
+                  default=0)
+    return highest // BUY_IN_UNIT * BUY_IN_UNIT
+
+
+def buy_in(game: Game, player_id: str, chips: int) -> Game:
+    limit = buy_in_limit(game, player_id)
+    amount(chips, BUY_IN_UNIT, positive=True)
+    require(limit is None or chips <= limit,
+            f"Maximum buy-in is {limit:,} chips." if limit is not None else "Invalid buy-in.")
+    p = _player(game, player_id)
+    return _update(game, replace(p, balance=p.balance + chips, bought_in=p.bought_in + chips))
+
+
+def leave_player(game: Game, player_id: str) -> Game:
+    """Cash out the full balance; retain the player and their net result."""
+    _between_hands(game)
+    p = _player(game, player_id)
+    require(p.active, "Player has already left.")
+    return _update(game, replace(p, active=False, balance=0, cashed_out=p.cashed_out+p.balance))
+
+
+def rejoin_player(game: Game, player_id: str) -> Game:
+    _between_hands(game)
+    p = _player(game, player_id)
+    require(not p.active, "Player is already active.")
+    return _update(game, replace(p, active=True))
+
+
+def _participants(game: Game) -> dict[str, int]:
+    require(game.hand is not None, "No open hand.")
+    return {p.id: p.balance for p in game.players if p.active and p.balance > 0
+            and (not game.hand.final or p.balance % BUY_IN_UNIT != 0)}
+
+
+def start_hand(game: Game, *, final: bool = False) -> Game:
+    _between_hands(game)
+    require(type(final) is bool, "Final flag must be boolean.")
+    result = replace(game, hand=Hand(final=final))
+    require(len(_participants(result)) >= 2, "At least two eligible players are required.")
+    check_balance(result)
+    return result
+
+
+def cancel_hand(game: Game) -> Game:
+    require(game.hand is not None, "No open hand.")
+    result = replace(game, hand=None)
+    check_balance(result)
+    return result
+
+
+def _street_closed(remaining: Mapping[str, int], street: Mapping[str, int],
+                   folded: set[str] | frozenset[str]) -> bool:
+    live = set(remaining) - folded
+    if len(live) <= 1:
+        return True
+    target = max(street.values(), default=0)
+    return all(remaining[p] == 0 or street[p] == target for p in live)
+
+
+def hand_view(game: Game) -> HandView:
+    """Replay actions from settled balances; ante is separate from street bets."""
+    require(game.hand is not None, "No open hand.")
+    stacks = _participants(game)
+    require(len(stacks) >= 2, "At least two eligible players are required.")
+    amount(game.ante, positive=True)
+    contributions = {p: s % BUY_IN_UNIT if game.hand.final else min(s, game.ante)
+                     for p, s in stacks.items()}
+    remaining = {p: s - contributions[p] for p, s in stacks.items()}
+    street = dict.fromkeys(stacks, 0)
+    folded: set[str] = set()
+    street_no = 0
+    require(not game.hand.final or not game.hand.actions, "Final round has no betting actions.")
+    for a in game.hand.actions:
+        live = set(stacks) - folded
+        require(len(live) > 1, "Only one player remains; settle the hand.")
+        if a.kind == 'next_street':
+            require(a.player is None and a.value is None, "Next street takes no arguments.")
+            require(_street_closed(remaining, street, folded), "Outstanding calls must be resolved.")
+            street_no += 1
+            require(street_no <= 3, "No betting street after the river.")
+            street = dict.fromkeys(stacks, 0)
+            continue
+        p = a.player
+        require(p in live, "Player is not in the hand or has folded.")
+        require(remaining[p] > 0, "Player is already all-in.")
+        require(a.kind == 'raise_to' or a.value is None, "Unexpected action amount.")
+        target = max(street.values(), default=0)
+        due = target - street[p]
+        if a.kind == 'fold':
+            folded.add(p)
+            continue
+        if a.kind == 'check':
+            require(due == 0, "Cannot check while facing a bet.")
+            chips = 0
+        elif a.kind == 'call':
+            chips = min(due, remaining[p])
+        elif a.kind == 'raise_to':
+            amount(a.value, positive=True)
+            maximum = street[p] + remaining[p]
+            require(a.value <= maximum, f"Maximum raise-to amount is {maximum:,}.")
+            require(a.value > target, "Raise-to amount must exceed the current bet.")
+            require(any(remaining[q] > 0 for q in live if q != p), "No opponent can respond to a raise.")
+            chips = a.value - street[p]
+        elif a.kind == 'all_in':
+            chips = remaining[p]
+            if chips > due:
+                require(any(remaining[q] > 0 for q in live if q != p),
+                        "No opponent can respond to a raise; use Call.")
+        else:
+            raise GameError(f"Unknown action: {a.kind}.")
+        remaining[p] -= chips
+        street[p] += chips
+        contributions[p] += chips
+    return HandView(remaining, contributions, street, frozenset(folded), street_no)
+
+
+def replace_actions(game: Game, actions: Iterable[Action]) -> Game:
+    require(game.hand is not None, "No open hand.")
+    require(not game.hand.final, "Final round has no betting actions.")
+    actions = tuple(actions)
+    require(all(isinstance(a, Action) for a in actions), "Invalid action object.")
+    result = replace(game, hand=replace(game.hand, actions=actions))
+    check_balance(result)  # replays and validates entire sequence atomically
+    return result
+
+
+def act(game: Game, action: Action) -> Game:
+    require(game.hand is not None, "No open hand.")
+    return replace_actions(game, game.hand.actions + (action,))
+
+
+def edit_action(game: Game, index: int, action: Action | None) -> Game:
+    """Replace one action, or delete it with None. Invalid replay is rejected."""
+    require(game.hand is not None, "No open hand.")
+    actions = list(game.hand.actions)
+    require(type(index) is int and 0 <= index < len(actions), "Invalid action index.")
+    if action is None:
+        del actions[index]
+    else:
+        actions[index] = action
+    return replace_actions(game, actions)
+
+
+def check_balance(game: Game) -> None:
+    """Raise GameError rather than relying on assert (which Python can disable)."""
+    amount(game.ante, positive=True)
+    require(type(game.hands_played) is int and game.hands_played >= 0, "Invalid hand count.")
+    require(len({p.id for p in game.players}) == len(game.players), "Duplicate player IDs.")
+    for p in game.players:
+        amount(p.balance)
+        amount(p.bought_in, BUY_IN_UNIT)
+        amount(p.cashed_out)
+        require(p.active or p.balance == 0, "Departed player has an unsettled balance.")
+    view = hand_view(game) if game.hand is not None else None
+    effective = {p.id: p.balance for p in game.players}
+    if view:
+        effective.update(view.remaining)
+        for p, bet in view.contributions.items():
+            amount(bet)
+            amount(view.remaining[p])
+            require(view.remaining[p] + bet == _player(game, p).balance, "Player balance mismatch.")
+    total = sum(effective.values()) + (view.pot if view else 0)
+    expected = sum(p.bought_in - p.cashed_out for p in game.players)
+    require(total == expected, f"Chip conservation failed: {total:,} != {expected:,}.")
+
+
+def _winners(eligible: tuple[str, ...], ranks: Mapping[str, int]) -> tuple[str, ...]:
+    require(bool(eligible), "Pot has no eligible winner; correct the betting actions.")
+    if len(eligible) == 1:
+        return eligible
+    ranked = [p for p in eligible if p in ranks]
+    require(bool(ranked), "Enter at least one winner rank for each contested pot: " + ', '.join(eligible))
+    best = min(ranks[p] for p in ranked)
+    return tuple(p for p in ranked if ranks[p] == best)
+
+
+def _split(chips: int, winners: tuple[str, ...], stacks: Mapping[str, int],
+           rng: Random) -> tuple[tuple[str, int], ...]:
+    units, extra = divmod(chips // CHIP, len(winners))
+    # Smaller STARTING stacks receive odd chips first; shuffle only decides ties.
+    priority = sorted(winners)
+    if extra:
+        rng.shuffle(priority)
+        priority.sort(key=lambda p: stacks[p])
+    bonus = set(priority[:extra])
+    return tuple((p, (units + (p in bonus)) * CHIP) for p in sorted(winners))
+
+
+def allocate_pots(contributions: Mapping[str, int], folded: Iterable[str],
+                  ranks: Mapping[str, int], starting_stacks: Mapping[str, int],
+                  *, seed: int, final: bool = False) -> Settlement:
+    """Pure side-pot allocator. Missing ranks mean below any entered rank.
+
+    For each contested pot with multiple eligible players at least one rank must
+    be entered. A one-contributor layer is refunded, not counted as winnings.
+    """
+    require(type(seed) is int, "An integer settlement seed is required.")
+    require(type(final) is bool, "Final flag must be boolean.")
+    ids = set(contributions)
+    folded = set(folded)
+    require(ids == set(starting_stacks), "Contribution and starting-stack players must match.")
+    require(folded <= ids, "Unknown folded player.")
+    require(set(ranks) <= ids - folded, "Ranks must belong to non-folded participants.")
+    for p in ids:
+        amount(starting_stacks[p])
+        amount(contributions[p])
+        require(contributions[p] <= starting_stacks[p], "Contribution exceeds starting balance.")
+    require(all(type(r) is int and r > 0 for r in ranks.values()), "Ranks must be positive integers.")
+    require(bool(ids - folded), "At least one player must remain.")
+    rng = Random(seed)
+    winnings = dict.fromkeys(sorted(ids), 0)
+    refunds = dict.fromkeys(sorted(ids), 0)
+    pots: list[Pot] = []
+    if final:
+        require(not folded, "No folds in the final round.")
+        require(len(ids) >= 2 and all(contributions[p] == starting_stacks[p] % BUY_IN_UNIT
+                                     and contributions[p] > 0 for p in ids),
+                "Final participants must contribute their nonzero remainders.")
+        eligible = tuple(sorted(ids))
+        chips = sum(contributions.values())
+        awards = _split(chips, _winners(eligible, ranks), starting_stacks, rng)
+        pots.append(Pot(chips, eligible, eligible, awards, 'final'))
+        for p, won in awards:
+            winnings[p] += won
+    else:
+        # First create contribution layers. Merge adjacent contested layers
+        # with identical eligibility before splitting: a folded player's
+        # contribution must not create a separate odd-chip rounding event.
+        layers: list[tuple[int, tuple[str, ...], tuple[str, ...], bool]] = []
+        previous = 0
+        for level in sorted({v for v in contributions.values() if v > 0}):
+            contributors = tuple(sorted(p for p in ids if contributions[p] >= level))
+            chips = (level - previous) * len(contributors)
+            previous = level
+            eligible = tuple(p for p in contributors if p not in folded)
+            uncalled = len(contributors) == 1
+            if layers and not uncalled and not layers[-1][3] and layers[-1][2] == eligible:
+                old_chips, old_contributors, _, _ = layers[-1]
+                layers[-1] = (old_chips + chips, old_contributors, eligible, False)
+            else:
+                layers.append((chips, contributors, eligible, uncalled))
+        for chips, contributors, eligible, uncalled in layers:
+            if uncalled:
+                p = contributors[0]
+                refunds[p] += chips
+                pots.append(Pot(chips, contributors, (), ((p, chips),), 'uncalled'))
+                continue
+            awards = _split(chips, _winners(eligible, ranks), starting_stacks, rng)
+            pots.append(Pot(chips, contributors, eligible, awards, 'main' if not pots else 'side'))
+            for p, won in awards:
+                winnings[p] += won
+    require(sum(winnings.values()) + sum(refunds.values()) == sum(contributions.values()),
+            "Pot allocation does not conserve chips.")
+    return Settlement(tuple(pots), tuple(winnings.items()), tuple(refunds.items()))
+
+
+def settle_hand(game: Game, ranks: Mapping[str, int], *, seed: int) -> tuple[Game, Receipt]:
+    require(game.hand is not None, "No open hand.")
+    check_balance(game)
+    view = hand_view(game)
+    require(game.hand.final or _street_closed(view.remaining, view.street_bets, view.folded),
+            "Outstanding calls must be resolved before settling.")
+    result = allocate_pots(view.contributions, view.folded, ranks, _participants(game),
+                           seed=seed, final=game.hand.final)
+    won, refunded = dict(result.winnings), dict(result.refunds)
+    players = tuple(replace(p, balance=view.remaining[p.id] + won[p.id] + refunded[p.id])
+                    if p.id in view.remaining else p for p in game.players)
+    after = replace(game, players=players, hand=None, hands_played=game.hands_played+1)
+    check_balance(after)
+    return after, Receipt(game, after, tuple(sorted(ranks.items())), seed, result)
+
+
+def undo_hand(game: Game, receipt: Receipt) -> Game:
+    """Reopen the last completed hand. Refuse if later state changes exist."""
+    require(game == receipt.after, "Cannot undo: game has changed since this settlement.")
+    check_balance(receipt.before)
+    return receipt.before
+
+
+def standings(game: Game) -> tuple[dict, ...]:
+    """Current available chips and net result; pot commitments are not losses yet."""
+    view = hand_view(game) if game.hand is not None else None
+    return tuple({'id': p.id, 'name': p.name, 'active': p.active,
+                  'balance': view.remaining.get(p.id, p.balance) if view else p.balance,
+                  'committed': view.contributions.get(p.id, 0) if view else 0,
+                  'bought_in': p.bought_in, 'cashed_out': p.cashed_out, 'net': p.net}
+                 for p in game.players)
