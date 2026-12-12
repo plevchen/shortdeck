@@ -168,7 +168,7 @@ class GameViewsTests(TestCase):
 
     def test_home_settings_render(self):
         self.assertContains(self.client.get(reverse('home',args=[self.s.pk])), 'PokerChips')
-        self.assertContains(self.client.get(reverse('settings',args=[self.s.pk])), 'Players & seating')
+        self.assertContains(self.client.get(reverse('settings',args=[self.s.pk])), 'Players &amp; seating')
         self.roster()
         self.assertContains(self.client.get(reverse('home',args=[self.s.pk])), 'Alice')
 

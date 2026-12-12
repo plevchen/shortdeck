@@ -238,7 +238,7 @@ def context(session, tab, error='', notice=''):
 
 
 def respond(request, session, tab, error='', notice='', settlement_error='',
-            rank_values=None, missing_rank_ids=(), initiation_error=''):
+            rank_values=None, missing_rank_ids=(), initiation_error='', buyin_error=None):
     template = (
         'game/workspace.html'
         if request.headers.get('HX-Request') == 'true'
@@ -255,6 +255,18 @@ def respond(request, session, tab, error='', notice='', settlement_error='',
     for row in ctx['rows']:
         row['rank_value'] = rank_values.get(row['id'], '')
         row['rank_missing'] = row['id'] in missing_rank_ids
+    if buyin_error:
+        player_id, operation, value, message = buyin_error
+        row = next((r for r in ctx['rows'] if r['id'] == player_id), None)
+        if tab == 'home' and row and (
+            (operation == 'edit_buy_in' and row['buyin_edit'])
+            or (operation == 'buy_in' and row['can_buy'] and not row['buyin_edit'])
+        ):
+            row['buyin_error'] = message
+            row['buyin_value'] = value
+            ctx['error'] = ''
+        else:
+            ctx['error'] = message
     ctx['edit_index'] = None
     if tab == 'history' and request.method == 'GET':
         try:
@@ -375,14 +387,22 @@ def change(request, pk, tab):
             c.require(0 <= j < len(ids), 'Already at the end of the seating order.')
             ids[i], ids[j] = ids[j], ids[i]
             g = c.reorder_players(g, ids)
-        elif op == 'buy_in':
-            c.require(c.is_initiated(g), 'Initiate the game before buying in.')
-            chips = integer(d, 'amount')
-            g = c.buy_in(g, pid, chips)
-            history.append(snapshot(g, op, pid, chips))
-        elif op == 'edit_buy_in':
-            c.require(tab == 'home', 'Edit buy-ins from Home.')
-            g, history = edit_buyin(history, g, pid, integer(d, 'amount'))
+        elif op in ('buy_in', 'edit_buy_in'):
+            try:
+                if op == 'buy_in':
+                    c.require(c.is_initiated(g), 'Initiate the game before buying in.')
+                    chips = integer(d, 'amount')
+                    g = c.buy_in(g, pid, chips)
+                    history.append(snapshot(g, op, pid, chips))
+                else:
+                    c.require(tab == 'home', 'Edit buy-ins from Home.')
+                    g, history = edit_buyin(history, g, pid, integer(d, 'amount'))
+            except c.GameError as e:
+                if tab != 'home':
+                    raise
+                return respond(request, session, tab, buyin_error=(
+                    pid, op, d.get('amount', ''), str(e)
+                ))
         elif op in ('leave', 'rejoin'):
             g = (c.leave_player if op == 'leave' else c.rejoin_player)(g, pid)
             history.append(snapshot(g, op, pid))
