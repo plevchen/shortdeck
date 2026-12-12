@@ -1,23 +1,218 @@
 <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-<section class="rounded-xl border border-gray-200 bg-white min-w-0 p-4"><h2 class="text-lg font-semibold text-gray-800">Players & seating</h2><p class="mt-1 text-sm text-gray-500">Drag a player by the handle to change seating order. Players who leave stay in the results.</p>
-{% if g.hand %}<p class="my-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Finish or cancel the current hand before changing players, seating or buy-ins.</p>{% endif %}
-<form method="post" action="{{ change_url }}" class="my-4 grid gap-2 sm:grid-cols-[1fr_auto] items-end">{% include 'game/hidden.html' %}<label class="text-sm font-medium">Name<input data-1p-ignore autocomplete="off" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full mt-1" name="name" maxlength="40" placeholder="Player name" required {% if g.hand %}disabled{% endif %}></label><button name="op" value="add" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA]" {% if g.hand %}disabled{% endif %}>{% include 'game/icon.html' %} Add player</button></form>
-<form method="post" action="{{ change_url }}" id="reorder-form" hidden>{% include 'game/hidden.html' %}<input type="hidden" name="op" value="reorder"><input type="hidden" name="order" value=""></form>
-<div id="player-list" data-sortable="{% if g.hand %}false{% else %}true{% endif %}" class="space-y-2">
-{% for r in rows %}<div data-player-id="{{ r.id }}" class="rounded-lg border border-gray-200 p-4 {% if not r.active %}bg-gray-50 text-gray-400{% endif %}">
-<div class="flex flex-wrap items-center gap-3"><span class="drag-handle text-gray-400 cursor-grab touch-none" title="Drag to reorder">{% include 'game/icon.html' with icon='drag' %}</span><div class="min-w-24 flex-1"><p class="text-lg font-semibold text-gray-800">{{ r.name }}{% if not r.active %}<span class="ml-2 text-xs font-normal">Left</span>{% endif %}</p><p class="text-xs text-gray-500">Bought in <span data-chips>{{ r.bought_in }}</span> · Cashed out <span data-chips>{{ r.cashed_out }}</span></p></div><div class="text-right"><p class="text-xs text-gray-500">Stack</p><p class="text-lg font-semibold text-gray-800" data-chips>{{ r.balance }}</p></div><div class="min-w-20 text-right"><p class="text-xs text-gray-500">Net</p><p class="text-lg font-semibold {% if r.net > 0 %}text-emerald-700{% elif r.net < 0 %}text-rose-700{% endif %}" data-chips data-signed>{{ r.net }}</p></div></div>
-{% if not g.hand %}<div class="mt-3 flex flex-wrap items-start gap-2">
-{% if r.can_buy %}<form method="post" action="{{ change_url }}" class="flex items-center gap-1.5">{% include 'game/hidden.html' %}<input type="hidden" name="player" value="{{ r.id }}"><input data-1p-ignore autocomplete="off" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed !w-28" aria-label="Buy-in for {{ r.name }}" name="amount" type="number" min="5000" step="5000" value="5000" {% if not r.unlimited %}max="{{ r.limit }}"{% endif %} required><button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="buy_in">{% include 'game/icon.html' with icon='money' %} Buy-in</button>{% if not r.unlimited %}<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" type="button" data-max="{{ r.limit }}">Max</button>{% endif %}</form>
+    <section class="min-w-0 bg-white py-4">
+        <h2 class="text-lg font-semibold text-gray-800">Players &amp; seating</h2>
 
-{% elif r.active and initiated and r.balance == 0 %}
-<span class="self-center text-xs text-gray-500">No eligible buy-in available</span>
-{% endif %}
+        {% if g.hand %}
+            <p class="my-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                Finish or cancel the current hand before changing players, seating or buy-ins.
+            </p>
+        {% endif %}
 
-<details><summary class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50 list-none">{% include 'game/icon.html' with icon='edit' %} Rename</summary><form method="post" action="{{ change_url }}" class="mt-2 flex gap-1">{% include 'game/hidden.html' %}<input type="hidden" name="player" value="{{ r.id }}"><input data-1p-ignore autocomplete="off" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full" name="name" value="{{ r.name }}" maxlength="40" required aria-label="New name"><button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="rename">Save</button></form></details>
-<form method="post" action="{{ change_url }}" {% if r.active %}hx-confirm="Cash out this player and mark them as left?"{% endif %}>{% include 'game/hidden.html' %}<input type="hidden" name="player" value="{{ r.id }}">{% if r.active %}<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-red-200 bg-white text-red-600 hover:bg-red-50" name="op" value="leave">Leave</button>{% else %}<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-sky-200 bg-sky-50 text-[#1669b2] hover:bg-sky-100" name="op" value="rejoin">Rejoin</button>{% endif %}</form>
-<form method="post" action="{{ change_url }}" class="flex gap-1 ml-auto">{% include 'game/hidden.html' %}<input type="hidden" name="op" value="move"><input type="hidden" name="player" value="{{ r.id }}"><button name="direction" value="-1" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" aria-label="Move up" {% if forloop.first %}disabled{% endif %}>↑</button><button name="direction" value="1" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" aria-label="Move down" {% if forloop.last %}disabled{% endif %}>↓</button></form></div>{% if r.can_buy %}<p class="mt-2 text-xs text-gray-500">Buy-in max: {% if r.unlimited %}unrestricted opening buy-in{% else %}<span data-chips>{{ r.limit }}</span>{% endif %}</p>{% endif %}{% endif %}</div>{% empty %}<p class="rounded-lg bg-gray-50 p-5 text-sm text-gray-500">No players yet.</p>{% endfor %}
-</div></section>
-<div class="space-y-5"><section class="rounded-xl border border-gray-200 bg-white p-4"><h2 class="text-lg font-semibold text-gray-800">Game settings</h2>
+        <form method="post" action="{{ change_url }}" class="my-4 grid items-end gap-2 sm:grid-cols-[1fr_auto]">
+            {% include 'game/hidden.html' %}
+            <label class="min-w-0">
+                <input data-1p-ignore autocomplete="off" aria-label="Player name"
+                       class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full"
+                       name="name" maxlength="40" placeholder="Player name" required
+                       {% if g.hand %}disabled{% endif %}>
+            </label>
+            <button name="op" value="add" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA]" {% if g.hand %}disabled{% endif %}>
+                {% include 'game/icon.html' %} Add player
+            </button>
+        </form>
 
-{% if not initiated %}<p class="mt-3 text-sm text-gray-500">Starting stack: 5,000 per player. Initial ante: 100.</p>{% else %}<form method="post" action="{{ change_url }}" class="mt-4 flex items-end gap-2">{% include 'game/hidden.html' %}<label class="flex-1 text-sm font-medium">Minimum ante<input data-1p-ignore autocomplete="off" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full mt-1" type="number" name="amount" min="100" step="100" value="{{ g.ante }}" required {% if g.hand %}disabled{% endif %}></label><button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA]" name="op" value="ante" {% if g.hand %}disabled{% endif %}>Save</button></form><div class="mt-5 border-t border-gray-200 pt-4"><h3 class="font-semibold">Final game</h3><p class="mt-1 text-sm text-gray-500">Each eligible player contributes their remaining chips modulo 5,000. The best hand wins the whole pot; equal ranks split. Start from Home or below.</p>{% if not g.hand %}<div class="mt-3 space-y-1">{% for r in rows %}{% if r.active and r.residual %}<div class="flex justify-between text-sm"><span>{{ r.name }}</span><span class="font-semibold" data-chips>{{ r.residual }}</span></div>{% endif %}{% endfor %}</div><form method="post" action="{{ change_url }}" class="mt-3">{% include 'game/hidden.html' %}<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA] w-full" name="op" value="start_final" {% if not can_final %}disabled{% endif %}>Start final game</button></form>{% if not can_final %}<p class="mt-2 text-xs text-gray-500">At least two players with a nonzero remainder required.</p>{% endif %}{% else %}<p class="mt-3 text-sm text-gray-500">A hand is currently open. Go to Home to continue.</p>{% endif %}</div>{% endif %}</section>
-<section class="rounded-xl border border-gray-200 bg-white p-4"><h2 class="text-lg font-semibold text-gray-800">Session</h2><form method="post" action="{{ change_url }}" class="mt-3 flex items-end gap-2">{% include 'game/hidden.html' %}<label class="flex-1 text-sm font-medium">Game name<input data-1p-ignore autocomplete="off" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full mt-1" name="name" value="{{ session.name }}" maxlength="100" required></label><button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="session_name">Save</button></form>{% if not initiated %}<form method="post" action="{{ change_url }}" hx-boost="false" class="mt-4">{% include 'game/hidden.html' %}<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA] w-full" name="op" value="initiate" {% if not can_initiate %}disabled{% endif %}>Initiate game</button><p class="mt-2 text-xs text-gray-500">Add at least two players. Each active player receives 5,000 chips automatically.</p></form>{% endif %}<form method="post" action="{% url 'new_session' %}" hx-boost="false" class="mt-4 border-t border-gray-200 pt-4" onsubmit="return confirm('Create a separate empty session? The existing session remains saved.')">{% csrf_token %}<label class="text-sm font-medium">New game name<input data-1p-ignore autocomplete="off" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full mt-1" name="name" maxlength="100" placeholder="Today’s date"></label><button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA] mt-2 w-fit px-6">Create new session</button></form><h3 class="mt-5 text-sm font-bold">Saved sessions</h3><div class="mt-2 max-h-48 space-y-1 overflow-y-auto">{% for s in sessions %}<a href="{% url 'home' s.pk %}" hx-boost="false" class="block rounded-lg px-3 py-2 text-sm {% if s.pk == session.pk %}bg-emerald-50 font-semibold text-emerald-800{% else %}bg-gray-50 text-gray-600{% endif %}">{{ s.name }} · #{{ s.pk }}</a>{% endfor %}</div></section></div></div>
+        <form method="post" action="{{ change_url }}" id="reorder-form" hidden>
+            {% include 'game/hidden.html' %}
+            <input type="hidden" name="op" value="reorder">
+            <input type="hidden" name="order" value="">
+        </form>
+
+        <div id="player-list" data-sortable="{% if g.hand %}false{% else %}true{% endif %}" class="space-y-2">
+            {% for r in rows %}
+                <div data-player-id="{{ r.id }}" class="rounded-lg border border-gray-200 p-4 {% if not r.active %}bg-gray-50 text-gray-400{% endif %}">
+                    <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+                        <div class="flex min-w-0 flex-[1_1_auto] flex-wrap items-center gap-3">
+                            {% if not g.hand %}
+                                <span class="drag-handle cursor-grab touch-none text-gray-400 active:cursor-grabbing" title="Drag to reorder">
+                                    {% include 'game/icon.html' with icon='drag' %}
+                                </span>
+                            {% endif %}
+
+                            <p class="min-w-0 break-words text-lg font-semibold text-gray-800">
+                                {{ r.name }}
+                                {% if not r.active %}<span class="ml-2 text-xs font-normal">Left</span>{% endif %}
+                            </p>
+
+                            {% if not g.hand %}
+                                <div class="flex min-w-0 flex-wrap items-start gap-x-10 gap-y-2">
+                                    <div class="flex flex-wrap items-start gap-2">
+                                        <details class="min-w-0">
+                                            <summary class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-gray-300 bg-white text-gray-700 hover:bg-gray-50 list-none [&::-webkit-details-marker]:hidden">
+                                                {% include 'game/icon.html' with icon='edit' %} Rename
+                                            </summary>
+                                            <form method="post" action="{{ change_url }}" class="mt-2 flex flex-wrap items-center gap-1">
+                                                {% include 'game/hidden.html' %}
+                                                <input type="hidden" name="player" value="{{ r.id }}">
+                                                <input data-1p-ignore autocomplete="off"
+                                                       class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-32"
+                                                       name="name" value="{{ r.name }}" maxlength="40" required aria-label="New name">
+                                                <button name="op" value="rename" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Save</button>
+                                            </form>
+                                        </details>
+
+                                        <form method="post" action="{{ change_url }}" {% if r.active %}hx-confirm="Cash out this player and mark them as left?"{% endif %}>
+                                            {% include 'game/hidden.html' %}
+                                            <input type="hidden" name="player" value="{{ r.id }}">
+                                            {% if r.active %}
+                                                <button name="op" value="leave" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-gray-300 bg-white text-gray-600 hover:bg-gray-50">
+                                                    {% include 'game/icon.html' with icon='arrow-right-start-on-rectangle' %} Leave
+                                                </button>
+                                            {% else %}
+                                                <button name="op" value="rejoin" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-sky-200 bg-sky-50 text-[#1669b2] hover:bg-sky-100">Rejoin</button>
+                                            {% endif %}
+                                        </form>
+                                    </div>
+
+                                    {% if r.can_buy %}
+                                        <form method="post" action="{{ change_url }}" class="flex flex-wrap items-center gap-2">
+                                            {% include 'game/hidden.html' %}
+                                            <input type="hidden" name="player" value="{{ r.id }}">
+                                            <input data-1p-ignore autocomplete="off"
+                                                   class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-24"
+                                                   aria-label="Buy-in for {{ r.name }}" name="amount" type="number"
+                                                   min="5000" step="5000" value="5000"
+                                                   {% if not r.unlimited %}max="{{ r.limit }}"{% endif %} required>
+                                            <button type="submit" name="op" value="buy_in"
+                                                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-sky-400 bg-white px-4 py-2 text-sm whitespace-nowrap font-medium text-sky-400 transition-colors hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
+                                                {% include 'game/icon.html' with icon='banknotes' %} Buy-in
+                                            </button>
+                                            {% if not r.unlimited %}
+                                                <button type="button" data-max="{{ r.limit }}"
+                                                        class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-blue-700 bg-white px-4 py-2 text-sm whitespace-nowrap font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
+                                                    {% include 'game/icon.html' with icon='circle-stack' %} Max
+                                                </button>
+                                            {% endif %}
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="ml-auto grid shrink-0 grid-cols-[repeat(3,minmax(5.5rem,auto))] gap-x-4 text-right">
+                            <div>
+                                <p class="text-xs text-gray-500">Stack</p>
+                                <p class="whitespace-nowrap text-lg font-semibold text-gray-800" data-chips>{{ r.balance }}</p>
+                            </div>
+                            <div>
+                                <p class="text-xs text-gray-500">Bought in</p>
+                                <p class="whitespace-nowrap text-lg font-semibold text-gray-800" data-chips>{{ r.bought_in }}</p>
+                            </div>
+                            <div>
+                                <p class="text-xs text-gray-500">Net</p>
+                                <p class="whitespace-nowrap text-lg font-semibold {% if r.net > 0 %}text-emerald-700{% elif r.net < 0 %}text-rose-700{% endif %}" data-chips data-signed>{{ r.net }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {% if not g.hand and not r.can_buy and r.active and initiated and r.balance == 0 %}
+                        <p class="mt-3 text-xs text-gray-500">No eligible buy-in available</p>
+                    {% endif %}
+                </div>
+            {% empty %}
+                <p class="rounded-lg bg-gray-50 p-5 text-sm text-gray-500">No players yet.</p>
+            {% endfor %}
+        </div>
+    </section>
+
+    <div class="min-w-0 space-y-5">
+        <section class="bg-white py-4">
+            <h2 class="text-lg font-semibold text-gray-800">Game settings</h2>
+
+            {% if not initiated %}
+                <p class="mt-3 text-sm text-gray-500">Starting stack: 5,000 per player. Initial ante: 100.</p>
+            {% else %}
+                <form method="post" action="{{ change_url }}" class="mt-4 flex flex-wrap items-center gap-3">
+                    {% include 'game/hidden.html' %}
+                    <label class="inline-flex items-center gap-3 text-sm font-medium">
+                        <span>Ante</span>
+                        <input data-1p-ignore autocomplete="off" class="w-20 min-w-0 supports-[field-sizing:content]:w-auto [field-sizing:content] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-center text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed"
+                               type="number" name="amount" min="100" step="100" value="{{ g.ante }}" required
+                               {% if g.hand %}disabled{% endif %}>
+                    </label>
+                    <button name="op" value="ante" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-gray-300 bg-white text-slate-600 hover:bg-gray-50" {% if g.hand %}disabled{% endif %}>
+                        {% include 'game/icon.html' with icon='arrow-path' %} Update
+                    </button>
+                </form>
+
+                <div class="mt-5 border-t border-gray-200 pt-4">
+                    <h3 class="font-semibold">Final game</h3>
+                    <p class="mt-1 text-sm text-gray-500">Each eligible player contributes their remaining chips modulo 5,000. The best hand wins the whole pot; equal ranks split. Start from Home or below.</p>
+                    {% if not g.hand %}
+                        <div class="mt-3 space-y-1">
+                            {% for r in rows %}
+                                {% if r.active and r.residual %}
+                                    <div class="flex justify-between text-sm">
+                                        <span>{{ r.name }}</span>
+                                        <span class="font-semibold" data-chips>{{ r.residual }}</span>
+                                    </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                        <form method="post" action="{{ change_url }}" class="mt-3">
+                            {% include 'game/hidden.html' %}
+                            <button name="op" value="start_final" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA] w-full" {% if not can_final %}disabled{% endif %}>Start final game</button>
+                        </form>
+                        {% if not can_final %}
+                            <p class="mt-2 text-xs text-gray-500">At least two players with a nonzero remainder required.</p>
+                        {% endif %}
+                    {% else %}
+                        <p class="mt-3 text-sm text-gray-500">A hand is currently open. Go to Home to continue.</p>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </section>
+
+        <section class="bg-white py-4">
+            <h2 class="text-lg font-semibold text-gray-800">Session</h2>
+            <form method="post" action="{{ change_url }}" class="mt-3 flex items-end gap-2">
+                {% include 'game/hidden.html' %}
+                <label class="min-w-0 flex-1 text-sm font-medium">
+                    Game name
+                    <input data-1p-ignore autocomplete="off" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full mt-1"
+                           name="name" value="{{ session.name }}" maxlength="100" required>
+                </label>
+                <button name="op" value="session_name" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Save</button>
+            </form>
+
+            {% if not initiated %}
+                <form method="post" action="{{ change_url }}" hx-boost="false" class="mt-4">
+                    {% include 'game/hidden.html' %}
+                    <button name="op" value="initiate" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA] w-full" {% if not can_initiate %}disabled{% endif %}>Initiate game</button>
+                    <p class="mt-2 text-xs text-gray-500">Add at least two players. Each active player receives 5,000 chips automatically.</p>
+                </form>
+            {% endif %}
+
+            <form method="post" action="{% url 'new_session' %}" hx-boost="false"
+                  class="mt-4 border-t border-gray-200 pt-4"
+                  onsubmit="return confirm('Create a separate empty session? The existing session remains saved.')">
+                {% csrf_token %}
+                <label class="text-sm font-medium">
+                    New game name
+                    <input data-1p-ignore autocomplete="off" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full mt-1"
+                           name="name" maxlength="100" placeholder="Today’s date">
+                </label>
+                <button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA] mt-2 w-fit px-6">Create new session</button>
+            </form>
+
+            <h3 class="mt-5 text-sm font-bold">Saved sessions</h3>
+            <div class="mt-2 max-h-48 space-y-1 overflow-y-auto">
+                {% for s in sessions %}
+                    <a href="{% url 'home' s.pk %}" hx-boost="false"
+                       class="block rounded-lg px-3 py-2 text-sm {% if s.pk == session.pk %}bg-gray-100 font-semibold text-gray-900{% else %}bg-gray-50 text-gray-600{% endif %}">
+                        {{ s.name }} · #{{ s.pk }}
+                    </a>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+</div>

@@ -1,12 +1,7 @@
-<div class="grid gap-4 sm:grid-cols-3 mb-5">
-<div class="rounded-xl border border-gray-200 bg-white p-5"><p class="text-sm font-medium text-gray-500">Current pot</p><p class="mt-1 text-4xl font-semibold text-gray-800" data-chips>{{ pot }}</p></div>
-<div class="rounded-xl border border-gray-200 bg-white p-5"><p class="text-sm font-medium text-gray-500">Current street bet</p><p class="mt-1 text-4xl font-semibold text-[#43AEFF]" data-chips>{{ current_bet }}</p></div>
-<div class="rounded-xl border border-gray-200 bg-white p-5"><p class="text-sm font-medium text-gray-500">Chips in play (including pot)</p><p class="mt-1 text-4xl font-semibold text-gray-800" data-chips>{{ total }}</p></div>
-</div>
-<div id="game-layout" class="grid items-stretch gap-4 xl:min-h-[calc(100dvh-14rem)] xl:grid-cols-[minmax(740px,1.3fr)_minmax(0,1fr)]">
-<section id="table-panel" class="flex min-w-0 flex-col rounded-xl border border-gray-200 bg-white">
-<div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 p-4">
-    <h2 class="text-xl font-semibold text-gray-800">
+<div id="game-layout" class="grid items-stretch gap-6 xl:min-h-[calc(100dvh-7rem)] xl:grid-cols-[minmax(760px,44%)_minmax(0,1fr)]">
+<section id="table-panel" class="flex min-w-0 flex-col bg-white">
+<div class="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+    <h2 class="text-2xl font-semibold text-gray-800">
         {% if g.hand %}
             Hand {{ g.hands_played|add:1 }}: {% if g.hand.final %}Final game{% else %}{{ street_name }}{% endif %}
         {% else %}
@@ -15,28 +10,57 @@
     </h2>
 <div class="flex flex-wrap gap-2">
 {% if not g.hand %}
-<form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA]" name="op" value="start" {% if not can_start %}disabled{% endif %}>Start hand</button></form>
-<form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="start_final" {% if not can_final %}disabled{% endif %}>Final game</button></form>
-{% if can_undo %}<form method="post" action="{{ change_url }}" hx-confirm="Reopen the last completed hand?">{% include 'game/hidden.html' %}<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="undo_hand">{% include 'game/icon.html' with icon='undo' %} Reopen hand</button></form>{% endif %}
+<form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA]" name="op" value="start" {% if not can_start %}disabled{% endif %}>Start hand</button>
+</form>
+<form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="start_final" {% if not can_final %}disabled{% endif %}>
+        {% include 'game/icon.html' with icon='trophy' %}
+    Final game
+</button>
+</form>
+{% if can_undo %}
+<form method="post" action="{{ change_url }}" hx-confirm="Reopen the last completed hand?">{% include 'game/hidden.html' %}
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="undo_hand">{% include 'game/icon.html' with icon='undo' %} Reopen hand</button>
+</form>
+{% endif %}
 {% else %}
-{% if not g.hand.final and h.street < 3 %}<form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}<input type="hidden" name="kind" value="next_street"><button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-sky-200 bg-sky-50 text-[#1669b2] hover:bg-sky-100" name="op" value="action">Next street</button></form>{% endif %}
-<form method="post" action="{{ change_url }}" hx-confirm="Cancel this hand and return every bet?">{% include 'game/hidden.html' %}<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-red-200 bg-white text-red-600 hover:bg-red-50" name="op" value="cancel">Cancel hand</button></form>
+{% if not g.hand.final and h.street < 3 %}
+<form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}
+<input type="hidden" name="kind" value="next_street">
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-[#43AEFF] bg-white text-[#43AEFF] hover:bg-sky-50" name="op" value="action"> 
+    Next street
+    {% include 'game/icon.html' with icon='arrow-right' %}
+</button>
+</form>
+{% endif %}
+<form method="post" action="{{ change_url }}" hx-confirm="Cancel this hand and return every bet?">{% include 'game/hidden.html' %}
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-600 hover:bg-gray-50" name="op" value="cancel">
+    {% include 'game/icon.html' with icon='arrow-uturn-left' %}
+    Cancel hand
+</button>
 {% endif %}
 </div></div>
 {% if not initiated %}<div class="p-10 text-center text-gray-500">Add at least two players and initiate the game in <a href="{% url 'settings' session.pk %}" hx-boost="false" class="font-medium text-[#1669b2] hover:underline">Settings</a>.</div>{% else %}
     <div class="flex flex-1 flex-col overflow-x-auto">
-        <table class="w-full flex-1 text-left">
-            <thead class="border-b border-gray-200 text-sm uppercase tracking-wide text-gray-500">
+        <table class="w-full min-w-[760px] flex-1 table-fixed text-center">
+            <colgroup>
+                <col class="w-[12%]">
+                <col class="w-[17%]">
+                <col class="w-[13%]">
+                <col class="w-[58%]">
+            </colgroup>
+            <thead class="text-base uppercase tracking-wide text-slate-500 2xl:text-lg">
                 <tr>
-                    <th class="w-px whitespace-nowrap px-3 py-3">Player</th>
-                    <th class="w-px whitespace-nowrap py-3 pl-2 pr-6 text-right">Stack</th>
-                    <th class="w-px whitespace-nowrap py-3 pl-6 pr-2 text-right">In pot</th>
-                    <th class="px-3 py-3">Action</th>
+                    <th class="whitespace-nowrap px-3 py-3 text-center">Player</th>
+                    <th class="whitespace-nowrap px-3 py-3 text-center">Stack</th>
+                    <th class="whitespace-nowrap px-3 py-3 text-center">In pot</th>
+                    <th class="px-3 py-3 text-center">Action</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-100">
+            <tbody class="divide-y divide-gray-300">
                 {% for r in rows %}
-                    <tr class="{% if not r.active %}bg-gray-50/50 text-gray-400{% endif %}">
+                    <tr class="{% if not r.active %}text-gray-400{% endif %}">
                         {% include 'game/player_row.html' %}
                     </tr>
                 {% endfor %}
@@ -45,17 +69,19 @@
     </div>
 {% endif %}
 {% if g.hand %}
-    <div class="border-t border-gray-200 p-4">
+    <div class="p-4">
         <h3 class="text-center text-2xl font-semibold text-gray-800 2xl:text-3xl">Winners</h3>
         <form method="post" action="{{ change_url }}" class="mt-3">
             {% include 'game/hidden.html' %}
-            <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
                 {% for r in rows %}
                     {% if r.live %}
-                        <label class="inline-flex items-center gap-2 text-xl 2xl:text-2xl">
-                            <span class="font-medium">{{ r.name }}</span>
+                        <label class="inline-flex items-center gap-1.5 text-xl 2xl:text-2xl">
+                            <span class="font-medium text-gray-900">
+                                {{ r.name }}
+                            </span>
                             <input data-1p-ignore autocomplete="off"
-                                   class="w-24 rounded-md border border-gray-300 bg-white px-2 py-2 text-center text-lg 2xl:text-xl text-gray-900 placeholder:text-gray-400 outline-none focus:border-[#43AEFF] focus:ring-2 focus:ring-sky-100"
+                                   class="w-auto min-w-0 [field-sizing:content] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none rounded-md border border-gray-300 bg-white px-1.5 py-1 text-center text-lg 2xl:text-xl text-gray-900 placeholder:text-gray-400 outline-none focus:border-[#43AEFF] focus:ring-2 focus:ring-sky-100"
                                    type="number" min="1" step="1" name="rank_{{ r.id }}"
                                    placeholder="Rank" aria-label="Rank for {{ r.name }}">
                         </label>
@@ -77,10 +103,9 @@
     </div>
 {% endif %}
 </section>
-<section id="progress-panel" data-session="{{ session.pk }}" class="flex min-h-[460px] min-w-0 flex-col rounded-xl border border-gray-200 bg-white p-3">
-    <fieldset class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-gray-700">
+<section id="progress-panel" data-session="{{ session.pk }}" class="flex min-h-[460px] min-w-0 flex-col bg-white p-3">
+    <fieldset class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-base text-gray-700 2xl:text-lg">
         <legend class="sr-only">Chart metric</legend>
-
         <label class="inline-flex cursor-pointer items-center gap-2">
             <input
                 type="radio"
@@ -93,20 +118,18 @@
             >
             Net result
         </label>
-
         <label class="inline-flex cursor-pointer items-center gap-2">
             <input
                 type="radio"
                 name="chart-mode"
-                value="balance"
+                value="buyin"
                 class="size-4 cursor-pointer accent-[#43AEFF]"
                 data-1p-ignore
                 autocomplete="off"
             >
-            Chip balance
+            Buy-in
         </label>
     </fieldset>
-
     <div id="progress-chart-space" class="relative mt-2 min-h-[360px] w-full flex-1">
         <div id="progress-chart" class="absolute inset-0" aria-label="Player chip progression chart"></div>
     </div>
@@ -114,30 +137,60 @@
 </section>
 </div>
 {% if g.hand and not g.hand.final %}
-    <details id="action-history" data-hand="{{ session.pk }}:{{ g.hands_played }}" class="group mt-5 rounded-xl border border-gray-200 bg-white">
+    <details id="action-history" data-hand="{{ session.pk }}:{{ g.hands_played }}" class="group mt-5 bg-white">
         <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-4 font-semibold text-gray-800 [&::-webkit-details-marker]:hidden">
             <span>Action history</span>
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5 text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
             </svg>
         </summary>
-        <div class="border-t border-gray-200 p-4">
+        <div class="p-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <p class="text-sm text-gray-500">Correct an earlier entry; later actions are replayed automatically.</p>
-{% if actions %}<form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="undo_action">{% include 'game/icon.html' with icon='undo' %} Undo last action</button></form>{% endif %}</div>
-{% for e in actions %}<details id="action-editor-{{ e.index }}" class="mt-2 rounded-lg border border-gray-200 p-2"><summary class="flex flex-wrap items-center gap-3 list-none"><span class="text-xs text-gray-500">{{ forloop.counter }}</span><span class="font-semibold">{{ e.name }}</span><span>{{ e.action.kind }}{% if e.action.value %} · <span data-chips>{{ e.action.value }}</span>{% endif %}</span><span class="ml-auto text-gray-500">{% include 'game/icon.html' with icon='edit' %}</span></summary>
-<div class="mt-2 flex flex-wrap gap-2"><form method="post" action="{{ change_url }}" class="flex flex-wrap items-end gap-2">{% include 'game/hidden.html' %}<input type="hidden" name="index" value="{{ e.index }}"><label class="text-xs">Player<select data-1p-ignore autocomplete="off" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full" name="player"><option value="">Table</option>{% for r in rows %}<option value="{{ r.id }}" {% if r.id == e.action.player %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></label><label class="text-xs">Action<select data-1p-ignore autocomplete="off" name="kind" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full">{% for k in kinds %}<option value="{{ k }}" {% if k == e.action.kind %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></label><label class="text-xs">Raise-to amount<input data-1p-ignore autocomplete="off" type="number" step="100" min="100" name="amount" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full" value="{{ e.action.value|default_if_none:'' }}"></label><button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-sky-200 bg-sky-50 text-[#1669b2] hover:bg-sky-100" name="op" value="edit">Save correction</button></form><form method="post" action="{{ change_url }}" class="self-end" hx-confirm="Delete this action and replay later entries?">{% include 'game/hidden.html' %}<input type="hidden" name="index" value="{{ e.index }}"><button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-red-200 bg-white text-red-600 hover:bg-red-50" name="op" value="delete_action">Delete</button></form></div></details>{% empty %}<p class="mt-3 text-sm text-gray-500">No betting actions yet. Antes were deducted automatically.</p>{% endfor %}
+{% if actions %}
+<form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="undo_action">{% include 'game/icon.html' with icon='undo' %} Undo last action</button>
+</form>
+{% endif %}</div>
+{% for e in actions %}<details id="action-editor-{{ e.index }}" class="mt-2 p-2"><summary class="flex flex-wrap items-center gap-3 list-none"><span class="text-xs text-gray-500">{{ forloop.counter }}</span><span class="font-semibold">{{ e.name }}</span><span>{{ e.action.kind }}{% if e.action.value %} · <span data-chips>{{ e.action.value }}</span>{% endif %}</span><span class="ml-auto text-gray-500">{% include 'game/icon.html' with icon='edit' %}</span></summary>
+<div class="mt-2 flex flex-wrap gap-2">
+<form method="post" action="{{ change_url }}" class="flex flex-wrap items-end gap-2">{% include 'game/hidden.html' %}
+<input type="hidden" name="index" value="{{ e.index }}">
+<label class="text-xs">Player<select data-1p-ignore autocomplete="off" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full" name="player">
+<option value="">Table</option>
+{% for r in rows %}
+<option value="{{ r.id }}" {% if r.id == e.action.player %}selected{% endif %}>{{ r.name }}</option>
+{% endfor %}</select>
+</label>
+<label class="text-xs">Action<select data-1p-ignore autocomplete="off" name="kind" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full">
+{% for k in kinds %}
+<option value="{{ k }}" {% if k == e.action.kind %}selected{% endif %}>{{ k }}</option>
+{% endfor %}</select>
+</label>
+<label class="text-xs">Raise-to amount<input data-1p-ignore autocomplete="off" type="number" step="100" min="100" name="amount" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full" value="{{ e.action.value|default_if_none:'' }}">
+</label>
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-sky-200 bg-sky-50 text-[#1669b2] hover:bg-sky-100" name="op" value="edit">Save correction</button>
+</form>
+<form method="post" action="{{ change_url }}" class="self-end" hx-confirm="Delete this action and replay later entries?">{% include 'game/hidden.html' %}
+<input type="hidden" name="index" value="{{ e.index }}">
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-red-200 bg-white text-red-600 hover:bg-red-50" name="op" value="delete_action">Delete</button>
+</form>
+</div>
+</details>
+{% empty %}
+<p class="mt-3 text-sm text-gray-500">No betting actions yet. Antes were deducted automatically.</p>
+{% endfor %}
         </div>
     </details>
 {% endif %}
 {% if pots %}
-    <details class="group mt-5 rounded-xl border border-gray-200 bg-white">
+    <details class="group mt-5 bg-white">
         <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-4 font-semibold text-gray-800 [&::-webkit-details-marker]:hidden">
             <span>Latest settlement</span>
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5 text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
             </svg>
         </summary>
-        <div class="grid gap-3 border-t border-gray-200 p-4 sm:grid-cols-2 lg:grid-cols-3">{% for p in pots %}<div class="rounded-lg border border-gray-200 p-3"><p class="text-xs font-semibold uppercase text-gray-500">{{ p.kind }} pot</p><p class="my-1 text-2xl font-bold" data-chips>{{ p.amount }}</p>{% for name, chips in p.awards %}<p class="flex justify-between gap-2 text-sm"><span>{{ name }}</span><span class="font-semibold" data-chips>{{ chips }}</span></p>{% endfor %}</div>{% endfor %}</div>
+        <div class="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">{% for p in pots %}<div class="p-3"><p class="text-xs font-semibold uppercase text-gray-500">{{ p.kind }} pot</p><p class="my-1 text-2xl font-bold" data-chips>{{ p.amount }}</p>{% for name, chips in p.awards %}<p class="flex justify-between gap-2 text-sm"><span>{{ name }}</span><span class="font-semibold" data-chips>{{ chips }}</span></p>{% endfor %}</div>{% endfor %}</div>
     </details>
 {% endif %}
