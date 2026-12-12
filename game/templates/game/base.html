@@ -6,13 +6,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title>PokerChips · {{ session.name }}</title>
+    <title>PokerChips · {{ session_display_name }}</title>
 
     <script src="{% static 'game/tailwind.js' %}"></script>
     <script src="{% static 'game/htmx.js' %}" defer></script>
     <script src="{% static 'game/sortable.js' %}" defer></script>
     <script src="{% static 'game/plotly.js' %}" defer></script>
-    <script src="{% static 'game/app.js' %}?v=20261212-neutral1" defer></script>
+    <script src="{% static 'game/app.js' %}?v=20261212-inline-buyin-validation1" defer></script>
 
     <style>
         .htmx-request button {

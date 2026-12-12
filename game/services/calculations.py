@@ -15,6 +15,14 @@ class GameError(ValueError):
     """Invalid operator input or game state."""
 
 
+class MissingWinnerRank(GameError):
+    """A contested pot has no ranked eligible player."""
+
+    def __init__(self, eligible):
+        super().__init__("Enter at least one winner rank for each contested pot.")
+        self.eligible = tuple(eligible)
+
+
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise GameError(message)
@@ -394,10 +402,8 @@ def _winners(eligible: tuple[str, ...], ranks: Mapping[str, int]) -> tuple[str, 
     if len(eligible) == 1:
         return eligible
     ranked = [p for p in eligible if p in ranks]
-    require(
-        bool(ranked),
-        "Enter at least one winner rank for each contested pot."
-    )
+    if not ranked:
+        raise MissingWinnerRank(eligible)
     best = min(ranks[p] for p in ranked)
     return tuple(p for p in ranked if ranks[p] == best)
 

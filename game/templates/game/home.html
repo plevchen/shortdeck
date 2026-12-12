@@ -91,17 +91,25 @@
     <div class="flex flex-1 flex-col overflow-x-auto">
         <table class="w-full min-w-[760px] flex-1 table-fixed text-center">
             <colgroup>
-                <col class="w-[12%]">
-                <col class="w-[17%]">
-                <col class="w-[13%]">
-                <col class="w-[58%]">
+                {% if g.hand %}
+                    <col class="w-[12%]">
+                    <col class="w-[17%]">
+                    <col class="w-[13%]">
+                    <col class="w-[58%]">
+                {% else %}
+                    <col class="w-[18%]">
+                    <col class="w-[24%]">
+                    <col class="w-[58%]">
+                {% endif %}
             </colgroup>
             <thead class="text-base uppercase tracking-wide text-slate-500 2xl:text-lg">
                 <tr>
                     <th class="whitespace-nowrap px-3 py-3 text-center">Player</th>
                     <th class="whitespace-nowrap px-3 py-3 text-center">Stack</th>
-                    <th class="whitespace-nowrap px-3 py-3 text-center">In pot</th>
-                    <th class="px-3 py-3 text-center">Action</th>
+                    {% if g.hand %}
+                        <th class="whitespace-nowrap px-3 py-3 text-center">In pot</th>
+                    {% endif %}
+                    <th class="px-3 py-3 text-center">{% if g.hand %}Action{% else %}Buy-ins{% endif %}</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-300">
@@ -127,15 +135,23 @@
                                 {{ r.name }}
                             </span>
                             <input data-1p-ignore autocomplete="off"
-                                   class="w-auto min-w-0 [field-sizing:content] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none rounded-md border border-gray-300 bg-white px-1.5 py-1 text-center text-lg 2xl:text-xl text-gray-900 placeholder:text-gray-400 outline-none focus:border-[#43AEFF] focus:ring-2 focus:ring-sky-100"
+                                   class="w-auto min-w-0 [field-sizing:content] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none rounded-md border bg-white px-1.5 py-1 text-center text-lg 2xl:text-xl text-gray-900 placeholder:text-gray-400 outline-none focus:ring-2
+                                          {% if r.rank_missing %}
+                                              placeholder-shown:border-red-600 placeholder-shown:focus:border-red-700 placeholder-shown:focus:ring-red-100
+                                          {% else %}
+                                              placeholder-shown:border-gray-300 placeholder-shown:focus:border-[#43AEFF] placeholder-shown:focus:ring-sky-100
+                                          {% endif %}
+                                          [&:not(:placeholder-shown)]:border-[#43AEFF] [&:not(:placeholder-shown)]:focus:ring-sky-100"
                                    type="number" min="1" step="1" name="rank_{{ r.id }}"
-                                   placeholder="Rank" aria-label="Rank for {{ r.name }}">
+                                   value="{{ r.rank_value|default_if_none:'' }}"
+                                   placeholder="Rank" aria-label="Rank for {{ r.name }}"
+                                   {% if r.rank_missing %}aria-invalid="true"{% endif %}>
                         </label>
                     {% endif %}
                 {% endfor %}
             </div>
             {% if settlement_error %}
-                <div role="alert" class="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700">
+                <div role="alert" class="mt-3 text-center text-sm font-medium text-red-700">
                     {{ settlement_error }}
                 </div>
             {% endif %}
@@ -182,61 +198,3 @@
     {{ chart|json_script:'chart-data' }}
 </section>
 </div>
-{% if g.hand and not g.hand.final %}
-    <details id="action-history" data-hand="{{ session.pk }}:{{ g.hands_played }}" class="group mt-5 bg-white">
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-4 font-semibold text-gray-800 [&::-webkit-details-marker]:hidden">
-            <span>Action history</span>
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5 text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-            </svg>
-        </summary>
-        <div class="p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <p class="text-sm text-gray-500">Correct an earlier entry; later actions are replayed automatically.</p>
-{% if actions %}
-<form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}
-<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="undo_action">{% include 'game/icon.html' with icon='undo' %} Undo last action</button>
-</form>
-{% endif %}</div>
-{% for e in actions %}<details id="action-editor-{{ e.index }}" class="mt-2 p-2"><summary class="flex flex-wrap items-center gap-3 list-none"><span class="text-xs text-gray-500">{{ forloop.counter }}</span><span class="font-semibold">{{ e.name }}</span><span>{{ e.action.kind }}{% if e.action.value %} · <span data-chips>{{ e.action.value }}</span>{% endif %}</span><span class="ml-auto text-gray-500">{% include 'game/icon.html' with icon='edit' %}</span></summary>
-<div class="mt-2 flex flex-wrap gap-2">
-<form method="post" action="{{ change_url }}" class="flex flex-wrap items-end gap-2">{% include 'game/hidden.html' %}
-<input type="hidden" name="index" value="{{ e.index }}">
-<label class="text-xs">Player<select data-1p-ignore autocomplete="off" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full" name="player">
-<option value="">Table</option>
-{% for r in rows %}
-<option value="{{ r.id }}" {% if r.id == e.action.player %}selected{% endif %}>{{ r.name }}</option>
-{% endfor %}</select>
-</label>
-<label class="text-xs">Action<select data-1p-ignore autocomplete="off" name="kind" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full">
-{% for k in kinds %}
-<option value="{{ k }}" {% if k == e.action.kind %}selected{% endif %}>{{ k }}</option>
-{% endfor %}</select>
-</label>
-<label class="text-xs">Raise-to amount<input data-1p-ignore autocomplete="off" type="number" step="100" min="100" name="amount" class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full" value="{{ e.action.value|default_if_none:'' }}">
-</label>
-<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-sky-200 bg-sky-50 text-[#1669b2] hover:bg-sky-100" name="op" value="edit">Save correction</button>
-</form>
-<form method="post" action="{{ change_url }}" class="self-end" hx-confirm="Delete this action and replay later entries?">{% include 'game/hidden.html' %}
-<input type="hidden" name="index" value="{{ e.index }}">
-<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-red-200 bg-white text-red-600 hover:bg-red-50" name="op" value="delete_action">Delete</button>
-</form>
-</div>
-</details>
-{% empty %}
-<p class="mt-3 text-sm text-gray-500">No betting actions yet. Antes were deducted automatically.</p>
-{% endfor %}
-        </div>
-    </details>
-{% endif %}
-{% if pots %}
-    <details class="group mt-5 bg-white">
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-4 font-semibold text-gray-800 [&::-webkit-details-marker]:hidden">
-            <span>Latest settlement</span>
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5 text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-            </svg>
-        </summary>
-        <div class="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">{% for p in pots %}<div class="p-3"><p class="text-xs font-semibold uppercase text-gray-500">{{ p.kind }} pot</p><p class="my-1 text-2xl font-bold" data-chips>{{ p.amount }}</p>{% for name, chips in p.awards %}<p class="flex justify-between gap-2 text-sm"><span>{{ name }}</span><span class="font-semibold" data-chips>{{ chips }}</span></p>{% endfor %}</div>{% endfor %}</div>
-    </details>
-{% endif %}

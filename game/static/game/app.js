@@ -242,7 +242,7 @@
           customdata: buys.map(e => e.amount),
           marker: {
             color: color,
-            size: 9,
+            size: 16,
             line: {
               color: '#fff',
               width: 1
@@ -505,19 +505,119 @@
     renderChart();
   }
 
+  function setSessionCreateConfirmation(open) {
+    const panel = document.getElementById('session-create-confirmation');
+    const toggle = document.getElementById('session-create-toggle');
+    if (!panel || !toggle) return;
+
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+
+    if (open) {
+      document.getElementById('session-create-submit')?.focus({preventScroll: true});
+    } else {
+      toggle.focus({preventScroll: true});
+    }
+  }
+
+  // Use the browser's constraint checks without its native validation popup.
+  // Delegated listeners also work on forms replaced by HTMX.
+  function buyinMessage(field) {
+    const validity = field.validity;
+    if (validity.badInput || validity.valueMissing) return 'Enter a valid buy-in amount.';
+    if (validity.rangeUnderflow) return `Minimum buy-in is ${number.format(Number(field.min))} chips.`;
+    if (validity.rangeOverflow) return `Maximum buy-in is ${number.format(Number(field.max))} chips.`;
+    if (validity.stepMismatch) return `Buy-in must be a multiple of ${number.format(Number(field.step))} chips.`;
+    return validity.valid ? '' : 'Enter a valid buy-in amount.';
+  }
+
+  function showBuyinError(form, message) {
+    const field = form.elements.amount;
+    const group = form.closest('[data-buyin-group]') || form;
+    const error = group.querySelector('[data-buyin-error]');
+    field.setAttribute('aria-invalid', String(Boolean(message)));
+    error.textContent = message;
+    error.hidden = !message;
+  }
+
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (!form.matches('[data-buyin-form]')) return;
+    const field = form.elements.amount;
+    const message = buyinMessage(field);
+    showBuyinError(form, message);
+    if (message) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      field.focus({preventScroll: true});
+    }
+  }, true);
+
+  document.addEventListener('input', event => {
+    const field = event.target;
+    const form = field.closest('[data-buyin-form]');
+    if (form && field === form.elements.amount && field.getAttribute('aria-invalid') === 'true') {
+      showBuyinError(form, buyinMessage(field));
+    }
+  });
+
   document.addEventListener('click', event => {
+    const cancel = event.target.closest('[data-buyin-cancel]');
+    if (!cancel) return;
+    const form = cancel.closest('[data-buyin-form]');
+    const field = form.elements.amount;
+    field.value = field.dataset.originalAmount;
+    showBuyinError(form, '');
+    const editor = form.closest('details');
+    editor.open = false;
+    editor.querySelector('summary')?.focus({preventScroll: true});
+  });
+
+  // Pressing Enter in the name field must also show the confirmation first.
+  // Capture before HTMX handles the form submission.
+  document.addEventListener('submit', event => {
+    if (event.target.id !== 'session-create-form') return;
+    const panel = document.getElementById('session-create-confirmation');
+    if (panel && panel.hidden) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setSessionCreateConfirmation(true);
+    }
+  }, true);
+
+  document.addEventListener('click', event => {
+    const createToggle = event.target.closest('[data-session-create-toggle]');
+    const createCancel = event.target.closest('[data-session-create-cancel]');
+    if (createToggle || createCancel) {
+      const panel = document.getElementById('session-create-confirmation');
+      if (panel) setSessionCreateConfirmation(createCancel ? false : panel.hidden);
+      return;
+    }
+
     const deleteToggle = event.target.closest('[data-session-delete-toggle]');
     const deleteCancel = event.target.closest('[data-session-delete-cancel]');
     if (deleteToggle || deleteCancel) {
-      const panel = document.getElementById('session-delete-confirmation');
-      const toggle = document.getElementById('session-delete-toggle');
-      if (panel && toggle) {
-        panel.hidden = deleteCancel ? true : !panel.hidden;
-        toggle.setAttribute('aria-expanded', String(!panel.hidden));
-        if (deleteCancel) toggle.focus();
+      const row = (deleteToggle || deleteCancel).closest('[data-session-delete-row]');
+      const panel = row?.querySelector('[data-session-delete-panel]');
+      const toggle = row?.querySelector('[data-session-delete-toggle]');
+      if (!panel || !toggle) return;
+
+      const open = !deleteCancel && panel.hidden;
+      // Only one confirmation should be visible at a time.
+      document.querySelectorAll('[data-session-delete-row]').forEach(other => {
+        other.querySelector('[data-session-delete-panel]').hidden = true;
+        other.querySelector('[data-session-delete-toggle]').setAttribute('aria-expanded', 'false');
+      });
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      if (open) {
+        panel.querySelector('[data-session-delete-cancel]')?.focus({preventScroll: true});
+      } else {
+        toggle.focus({preventScroll: true});
       }
       return;
     }
+
     const edit = event.target.closest('[data-edit-action]');
     if (edit) {
       const editor = document.getElementById('action-editor-' + edit.dataset.editAction);

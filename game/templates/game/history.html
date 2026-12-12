@@ -1,0 +1,70 @@
+{% include 'game/action_history.html' %}
+
+<div class="space-y-10 py-3">
+    {% for hand in ledger.hands %}
+        <section aria-label="Hand {{ hand.number }}">
+            {% if hand.unavailable %}
+                <h2 class="text-xl font-semibold text-gray-900">Hand {{ hand.number }}</h2>
+                <p class="mt-2 text-gray-500">Detailed receipt is unavailable for this hand.</p>
+            {% else %}
+                <div class="overflow-x-auto">
+                    <table class="w-full table-fixed border-collapse text-center text-base 2xl:text-lg" style="min-width: calc(11rem + {{ ledger.columns|length }} * 7rem)">
+                        <caption class="sr-only">Hand {{ hand.number }}{% if hand.final %} — Final game{% endif %}</caption>
+                        <thead class="border-b border-gray-300 text-gray-900">
+                            <tr>
+                                <th scope="col" class="w-36 px-3 py-3 text-left text-xl font-semibold 2xl:w-44 2xl:text-2xl">
+                                    Hand {{ hand.number }}{% if hand.final %}<span class="block text-sm font-medium text-gray-500">Final game</span>{% endif %}
+                                </th>
+                                {% for player in ledger.columns %}
+                                    <th scope="col" class="break-words px-3 py-3 text-xl font-semibold 2xl:text-2xl">{{ player.name }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200">
+                            <tr>
+                                <th scope="row" class="px-3 py-2.5 text-left font-medium text-gray-500">Initial</th>
+                                {% for cell in hand.cells %}
+                                    <td class="px-3 py-2.5 text-gray-700" {% if cell.initial != None %}data-chips{% endif %}>{{ cell.initial|default_if_none:'—' }}</td>
+                                {% endfor %}
+                            </tr>
+                            <tr>
+                                <th scope="row" class="px-3 py-2.5 text-left font-medium text-gray-500">Bets</th>
+                                {% for cell in hand.cells %}
+                                    <td class="px-3 py-2.5 text-slate-500" {% if cell.bet != None %}data-chips{% endif %}>{{ cell.bet|default_if_none:'—' }}</td>
+                                {% endfor %}
+                            </tr>
+                            <tr>
+                                <th scope="row" class="px-3 py-2.5 text-left font-medium text-gray-500">Actions</th>
+                                {% for cell in hand.cells %}
+                                    <td class="px-3 py-2.5 {% if cell.won %}font-medium text-emerald-700{% elif cell.status == 'Folded' %}text-gray-400{% else %}text-gray-700{% endif %}">{{ cell.status }}</td>
+                                {% endfor %}
+                            </tr>
+                            <tr>
+                                <th scope="row" class="px-3 py-2.5 text-left font-medium text-gray-500">Result</th>
+                                {% for cell in hand.cells %}
+                                    <td class="px-3 py-2.5 font-semibold text-gray-900" {% if cell.result != None %}data-chips{% endif %}>{{ cell.result|default_if_none:'—' }}</td>
+                                {% endfor %}
+                            </tr>
+                            <tr>
+                                <th scope="row" class="px-3 py-2.5 text-left font-medium text-gray-500">Buy-ins after</th>
+                                {% for cell in hand.cells %}
+                                    <td class="px-3 py-2.5 {% if cell.buyin %}font-medium text-[#43AEFF]{% else %}text-gray-400{% endif %}" {% if cell.buyin != None %}data-chips{% endif %}>{{ cell.buyin|default_if_none:'—' }}</td>
+                                {% endfor %}
+                            </tr>
+                            {% if hand.has_cashouts %}
+                                <tr>
+                                    <th scope="row" class="px-3 py-2.5 text-left font-medium text-gray-500">Cash-outs after</th>
+                                    {% for cell in hand.cells %}
+                                        <td class="px-3 py-2.5 text-gray-600" {% if cell.cashout != None %}data-chips{% endif %}>{{ cell.cashout|default_if_none:'—' }}</td>
+                                    {% endfor %}
+                                </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </section>
+    {% empty %}
+        <p class="py-8 text-center text-gray-500">No completed hands yet.</p>
+    {% endfor %}
+</div>

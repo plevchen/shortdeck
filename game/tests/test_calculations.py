@@ -82,8 +82,18 @@ class PotTests(unittest.TestCase):
                          allocate(dict(reversed(list(bets.items()))), ranks, seed=7))
 
     def test_missing_rank_in_contested_side_pot(self):
-        with self.assertRaisesRegex(GameError, 'winner rank'):
+        from game.services.calculations import MissingWinnerRank
+        with self.assertRaises(MissingWinnerRank) as caught:
             allocate({'A': 100, 'B': 200, 'C': 200}, {'A': 1})
+        self.assertEqual(set(caught.exception.eligible), {'B', 'C'})
+        self.assertIn('winner rank', str(caught.exception))
+
+    def test_missing_rank_excludes_folded_and_short_stack(self):
+        from game.services.calculations import MissingWinnerRank
+        with self.assertRaises(MissingWinnerRank) as caught:
+            allocate({'A': 100, 'B': 4800, 'C': 100, 'D': 4800, 'E': 3700},
+                     {'E': 1}, folded=['A', 'C'])
+        self.assertEqual(set(caught.exception.eligible), {'B', 'D'})
 
     def test_single_eligible_player_auto_wins(self):
         s = allocate(dict.fromkeys('ABC', 1000), {}, folded=['B', 'C'])

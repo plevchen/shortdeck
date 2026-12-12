@@ -24,6 +24,27 @@ class GameViewsTests(TestCase):
         self.assertEqual(self.post('initiate',tab='settings')['HX-Redirect'], reverse('home',args=[self.s.pk]))
         return [p.id for p in self.game().players]
 
+    def test_missing_side_pot_rank_highlights_only_eligible_players(self):
+        from game.services.calculations import Player, Game, Action
+        g = Game(players=tuple(Player(pid, pid, stack, 5000) for pid, stack in
+                               [('A', 3700), ('B', 4800), ('C', 8000),
+                                ('D', 4800), ('E', 3700)]))
+        g = c.start_hand(g)
+        for action in (Action('fold', 'A'), Action('all_in', 'B'),
+                       Action('fold', 'C'), Action('all_in', 'D'), Action('all_in', 'E')):
+            g = c.act(g, action)
+        self.s.state = encode(g)
+        self.s.save(update_fields=['state'])
+        response = self.post('settle', rank_E=1)
+        self.assertContains(response, 'Enter at least one winner rank for each contested pot.')
+        rows = {r['id']: r for r in response.context['rows']}
+        self.assertEqual({pid for pid, r in rows.items() if r['rank_missing']}, {'B', 'D'})
+        self.assertEqual(rows['E']['rank_value'], '1')
+        self.assertContains(response, 'aria-invalid="true"', count=2)
+        self.assertEqual(self.game(), g)
+        self.post('settle', rank_E=1, rank_B=2)
+        self.assertEqual(self.game().hands_played, 1)
+
     def test_home_settings_render(self):
         self.assertContains(self.client.get(reverse('home',args=[self.s.pk])), 'PokerChips')
         self.assertContains(self.client.get(reverse('settings',args=[self.s.pk])), 'Players & seating')
@@ -41,7 +62,8 @@ class GameViewsTests(TestCase):
         self.post('settle',**{f'rank_{b}':1})
         self.assertEqual([p.balance for p in self.game().players],[2900,7200,4900])
         self.assertEqual(self.game().hands_played,1)
-        self.assertContains(self.client.get(reverse('home',args=[self.s.pk])), 'Latest settlement')
+        self.assertNotContains(self.client.get(reverse('home',args=[self.s.pk])), 'Latest settlement')
+        self.assertContains(self.client.get(reverse('history',args=[self.s.pk])), 'Hand 1')
         self.s.refresh_from_db()
         seed=self.s.last_receipt['seed']
         self.post('undo_hand')
@@ -153,9 +175,12 @@ class GameViewsTests(TestCase):
         a, b, cc = self.roster()
         self.post('start')
         response = self.post('action', kind='fold', player=a)
-        self.assertContains(response, 'data-edit-action="0"')
-        self.assertContains(response, 'id="action-editor-0"')
-        self.post('delete_action', index=0)
+        self.assertContains(response, '?edit=0#action-editor-0')
+        self.assertNotContains(response, 'id="action-editor-0"')
+        history = self.client.get(reverse('history', args=[self.s.pk]) + '?edit=0')
+        self.assertContains(history, 'id="action-editor-0"')
+        self.assertContains(history, 'Current hand 1')
+        self.post('delete_action', tab='history', index=0)
         self.s.refresh_from_db()
         row = next(r for r in context(self.s, 'home')['rows'] if r['id'] == a)
         self.assertTrue(row['show_actions'])
@@ -249,3 +274,161 @@ class GameViewsTests(TestCase):
         response = self.post('settle', **{f'rank_{a}': 1})
         self.assertContains(response, 'id="final-results"')
         self.assertContains(response, 'To Alice:')
+
+    def test_automatic_daily_session_names(self):
+        from datetime import datetime, timezone as utc
+        from game.views import context
+
+        def at(session, when):
+            Session.objects.filter(pk=session.pk).update(created_at=when)
+            session.refresh_from_db()
+
+        # Asia/Atyrau is UTC+5: these two UTC dates share one local date.
+        at(self.s, datetime(2026, 12, 11, 20, tzinfo=utc.utc))
+        other = Session.objects.create(name='Old custom name', state=encode(c.Game()))
+        at(other, datetime(2026, 12, 12, 8, tzinfo=utc.utc))
+        third = Session.objects.create(name='Another custom name', state=encode(c.Game()))
+        at(third, datetime(2026, 12, 12, 9, tzinfo=utc.utc))
+        tomorrow = Session.objects.create(name='Different day', state=encode(c.Game()))
+        at(tomorrow, datetime(2026, 12, 12, 20, tzinfo=utc.utc))
+
+        def label(session):
+            return context(session, 'settings')['session_display_name']
+
+        self.assertEqual(label(self.s), 'Dec 12, 2026 #1')
+        self.assertEqual(label(other), 'Dec 12, 2026 #2')
+        self.assertEqual(label(third), 'Dec 12, 2026 #3')
+        self.assertEqual(label(tomorrow), 'Dec 13, 2026')
+        self.client.post(reverse('change', args=[other.pk, 'settings']),
+                         {'op': 'delete_session', 'version': other.version, 'confirm_delete': 'yes'},
+                         HTTP_HX_REQUEST='true')
+        self.assertEqual(label(third), 'Dec 12, 2026 #2')
+        self.post('delete_session', tab='settings', confirm_delete='yes')
+        self.assertEqual(label(third), 'Dec 12, 2026')
+        self.assertEqual(label(tomorrow), 'Dec 13, 2026')
+        self.assertEqual(third.name, 'Another custom name')
+        self.assertEqual(decode_game(third.state), c.Game())
+
+    def test_create_session_ignores_custom_name(self):
+        from game.views import default_name
+        response = self.client.post(reverse('new_session'), {'name': 'Custom'},
+                                    HTTP_HX_REQUEST='true')
+        created = Session.objects.latest('pk')
+        self.assertEqual(created.name, default_name())
+        self.assertEqual(response['HX-Redirect'], reverse('settings', args=[created.pk]))
+        self.assertContains(self.post('session_name', tab='settings', name='Custom'), 'Unknown operation.')
+
+    def test_simplified_settings(self):
+        self.roster()
+        response = self.client.get(reverse('settings', args=[self.s.pk]))
+        self.assertNotContains(response, 'New game name')
+        self.assertNotContains(response, 'name="op" value="session_name"')
+        self.assertNotContains(response, 'name="op" value="start_final"')
+        self.assertContains(response, 'id="session-create-confirmation"')
+        self.assertContains(response, 'name="op" value="ante"')
+        self.assertContains(self.client.get(reverse('home', args=[self.s.pk])),
+                            'name="op" value="start_final"')
+
+    def test_delete_saved_session_from_another_selected_session(self):
+        self.roster()
+        other = Session.objects.create(name='Old game', state=encode(c.Game()), version=7)
+        self.s.refresh_from_db()
+        before = self.s.state
+        url = reverse('settings', args=[self.s.pk])
+        page = self.client.get(url)
+        self.assertContains(page, f'id="session-delete-confirmation-{other.pk}"')
+        self.assertContains(page, f'name="delete_session_id" value="{other.pk}"')
+        self.assertContains(page, f'name="version" value="{other.version}"')
+
+        stale = self.post('delete_session', tab='settings', version=6,
+                          delete_session_id=other.pk, confirm_delete='yes')
+        self.assertContains(stale, 'The game changed')
+        self.assertTrue(Session.objects.filter(pk=other.pk).exists())
+        unconfirmed = self.post('delete_session', tab='settings', version=7,
+                                delete_session_id=other.pk)
+        self.assertContains(unconfirmed, 'Confirm session deletion')
+        response = self.post('delete_session', tab='settings', version=7,
+                             delete_session_id=other.pk, confirm_delete='yes')
+        self.assertEqual(response['HX-Redirect'], url)
+        self.assertFalse(Session.objects.filter(pk=other.pk).exists())
+        self.s.refresh_from_db()
+        self.assertEqual(self.s.state, before)
+        self.assertNotContains(self.client.get(url), f'id="session-delete-confirmation-{other.pk}"')
+
+
+
+    def test_history_ledger_and_read_only_completed_hands(self):
+        a, b, cc = self.roster()
+        self.post('start')
+        self.post('action', kind='fold', player=a)
+        self.post('action', kind='fold', player=b)
+        self.post('settle')
+        url = reverse('history', args=[self.s.pk])
+        response = self.client.get(url)
+        self.assertContains(response, 'Hand 1')
+        self.assertContains(response, 'Buy-ins after')
+        self.assertContains(response, 'Folded')
+        self.assertContains(response, 'Won')
+        self.assertNotContains(response, 'id="progress-chart"')
+        self.assertNotContains(response, 'id="action-history"')
+        before = self.game()
+        self.assertContains(self.post('start', tab='history'), 'Only current-hand action corrections')
+        self.assertEqual(self.game(), before)
+        self.post('undo_hand')
+        self.assertContains(self.client.get(url), 'No completed hands yet.')
+
+    def test_edit_buyin_between_hands_and_hide_in_pot(self):
+        a, b, cc = self.roster()
+        self.post('start')
+        self.post('action', kind='all_in', player=a)
+        self.post('action', kind='call', player=b)
+        self.post('action', kind='fold', player=cc)
+        self.post('settle', **{f'rank_{b}': 1})
+        response = self.post('buy_in', player=a, amount=10000)
+        self.assertContains(response, 'Edit buy-in')
+        self.assertNotContains(response, '>In pot</th>')
+        self.s.refresh_from_db()
+        old_count = len(self.s.history)
+        old_version = self.s.version
+        response = self.post('edit_buy_in', player=a, amount=5000)
+        self.assertContains(response, 'Edit buy-in')
+        self.assertEqual(self.game().players[0].balance, 5000)
+        self.assertEqual(self.game().players[0].bought_in, 10000)
+        self.assertEqual(len(self.s.history), old_count)
+        self.assertEqual(self.s.history[-1]['amount'], 5000)
+        self.assertContains(self.post('edit_buy_in', player=a, amount=10000,
+                                      version=old_version), 'The game changed')
+        response = self.post('start')
+        self.assertContains(response, '>In pot</th>')
+        self.assertNotContains(response, 'Edit buy-in')
+        self.assertContains(self.post('edit_buy_in', player=a, amount=10000),
+                            'Finish or cancel the open hand first.')
+
+    def test_buyin_errors_are_inline_and_preserve_amount(self):
+        a, b, cc = self.roster()
+        self.post('start')
+        self.post('action', kind='all_in', player=a)
+        self.post('action', kind='call', player=b)
+        self.post('action', kind='fold', player=cc)
+        self.post('settle', **{f'rank_{b}': 1})
+        before = self.game()
+        response = self.post('buy_in', player=a, amount=25000)
+        self.assertEqual(response.context['error'], '')
+        row = next(r for r in response.context['rows'] if r['id'] == a)
+        self.assertEqual(row['buyin_value'], '25000')
+        self.assertContains(response, 'Maximum buy-in is 10,000 chips.')
+        self.assertContains(response, 'aria-invalid="true"')
+        self.assertEqual(self.game(), before)
+        self.post('buy_in', player=a, amount=10000)
+        before = self.game()
+        response = self.post('edit_buy_in', player=a, amount=25000)
+        self.assertEqual(response.context['error'], '')
+        row = next(r for r in response.context['rows'] if r['id'] == a)
+        self.assertEqual(row['buyin_value'], '25000')
+        self.assertContains(response, 'Maximum buy-in is 10,000 chips.')
+        self.assertContains(response, 'aria-invalid="true"')
+        self.assertEqual(self.game(), before)
+        response = self.post('edit_buy_in', player=a, amount=5000)
+        self.assertEqual(response.context['error'], '')
+        self.assertNotContains(response, 'aria-invalid="true"')
+        self.assertEqual(self.game().players[0].balance, 5000)

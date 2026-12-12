@@ -8,11 +8,31 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from .models import Session
 from .services import calculations as c
-from .services.storage import encode, decode_game, decode_receipt, snapshot, chart_data
+from .services.storage import encode, decode_game, decode_receipt, snapshot, chart_data, hand_ledger, editable_buyins, edit_buyin
+
+
+def format_session_date(day):
+    return f'{day:%b} {day.day}, {day.year}'
 
 
 def default_name():
-    return timezone.localdate().strftime('%b %d, %Y')
+    return format_session_date(timezone.localdate())
+
+
+def named_sessions():
+    """Derive consecutive daily labels without altering saved game data."""
+    sessions = list(Session.objects.only('pk', 'created_at', 'version').order_by('created_at', 'pk'))
+    groups = {}
+    for saved in sessions:
+        day = timezone.localdate(saved.created_at)
+        groups.setdefault(day, []).append(saved)
+
+    for day, group in groups.items():
+        label = format_session_date(day)
+        for index, saved in enumerate(group, start=1):
+            saved.display_name = f'{label} #{index}' if len(group) > 1 else label
+
+    return list(reversed(sessions))
 
 
 @require_GET
@@ -25,9 +45,11 @@ def index(request):
 
 @require_POST
 def new_session(request):
-    name = request.POST.get('name', '').strip()[:100] or default_name()
-    session = Session.objects.create(name=name, state=encode(c.Game()))
-    return redirect('settings', pk=session.pk)
+    session = Session.objects.create(name=default_name(), state=encode(c.Game()))
+    response = redirect('settings', pk=session.pk)
+    if request.headers.get('HX-Request') == 'true':
+        return HttpResponse(headers={'HX-Redirect': response.url})
+    return response
 
 
 def session_finished(game, receipt):
@@ -38,6 +60,9 @@ def session_finished(game, receipt):
 
 
 def context(session, tab, error='', notice=''):
+    sessions = named_sessions()
+    session_name = next((saved.display_name for saved in sessions if saved.pk == session.pk),
+                        format_session_date(timezone.localdate(session.created_at)))
     g = decode_game(session.state)
     h = c.hand_view(g) if g.hand else None
     initiated = c.is_initiated(g)
@@ -55,6 +80,7 @@ def context(session, tab, error='', notice=''):
                          for pid, chips in payments.get(r['id'], ())]
         r['incoming_payments'] = sorted(incoming[r['id']],
                                         key=lambda payment: -payment['amount'])
+    buyin_edits = editable_buyins(session.history, g) if tab == 'home' and not finished else {}
     # Derive UI state from the replayable action log, never from browser state.
     last_actions = {}
     street_actions = {}
@@ -80,7 +106,7 @@ def context(session, tab, error='', notice=''):
         r['limit'] = c.buy_in_limit(g, pid) if not finished and not h and r['active'] else 0
         r['unlimited'] = r['limit'] is None
         r['can_buy'] = not finished and initiated and r['active'] and not h and (r['unlimited'] or r['limit'] >= c.BUY_IN_UNIT)
-        r['residual'] = r['balance'] % c.BUY_IN_UNIT
+        r['buyin_edit'] = buyin_edits.get(pid)
         r['action_status'] = ''
         r['edit_action'] = None
         r['show_actions'] = False
@@ -111,11 +137,14 @@ def context(session, tab, error='', notice=''):
             'can_initiate': not initiated and not h and sum(p.active for p in g.players) >= 2,
             'can_start': not finished and initiated and sum(p.active and p.balance > 0 for p in g.players) >= 2,
             'can_final': not finished and initiated and sum(p.active and p.balance % c.BUY_IN_UNIT != 0 for p in g.players) >= 2,
-            'chart': chart_data(session.history, g), 'sessions': Session.objects.order_by('-pk'),
+            'chart': chart_data(session.history, g) if tab == 'home' else [], 'sessions': sessions,
+            'ledger': hand_ledger(session.history, g) if tab == 'history' else None,
+            'session_display_name': session_name,
             'error': error, 'notice': notice, 'kinds': ['fold', 'check', 'call', 'raise_to', 'all_in', 'next_street']}
 
 
-def respond(request, session, tab, error='', notice='', settlement_error=''):
+def respond(request, session, tab, error='', notice='', settlement_error='',
+            rank_values=None, missing_rank_ids=()):
     template = (
         'game/workspace.html'
         if request.headers.get('HX-Request') == 'true'
@@ -124,6 +153,18 @@ def respond(request, session, tab, error='', notice='', settlement_error=''):
 
     ctx = context(session, tab, error, notice)
     ctx['settlement_error'] = settlement_error
+    rank_values = rank_values or {}
+    for row in ctx['rows']:
+        row['rank_value'] = rank_values.get(row['id'], '')
+        row['rank_missing'] = row['id'] in missing_rank_ids
+    ctx['edit_index'] = None
+    if tab == 'history' and request.method == 'GET':
+        try:
+            index = int(request.GET.get('edit', ''))
+            if 0 <= index < len(ctx['actions']):
+                ctx['edit_index'] = index
+        except (TypeError, ValueError):
+            pass
 
     return render(request, template, ctx)
 
@@ -148,7 +189,7 @@ def action_from(data):
 
 @require_POST
 def change(request, pk, tab):
-    if tab not in ('home', 'settings'):
+    if tab not in ('home', 'settings', 'history'):
         raise Http404
     session = get_object_or_404(Session, pk=pk)
     d = request.POST
@@ -156,28 +197,36 @@ def change(request, pk, tab):
     history = list(session.history)
     receipt = session.last_receipt
     seed = session.pending_seed
-    name = session.name
     op = d.get('op')
     pid = d.get('player', '')
     try:
-        c.require(integer(d, 'version') == session.version, 'The game changed. Review the refreshed screen and try again.')
-        if session_finished(g, decode_receipt(receipt) if receipt else None):
-            c.require(op in ('undo_hand', 'session_name', 'delete_session'),
-                      'Game completed. Reopen the final hand to make corrections or create a new session.')
+        if tab == 'history':
+            c.require(op in ('edit', 'delete_action', 'undo_action'),
+                      'Only current-hand action corrections are allowed in History.')
         if op == 'delete_session':
             c.require(tab == 'settings', 'Delete sessions from Settings.')
             c.require(d.get('confirm_delete') == 'yes', 'Confirm session deletion first.')
+            # The form belongs to the selected page, but the target is the row
+            # whose trash icon was clicked. Validate that row's own revision.
+            target_pk = integer(d, 'delete_session_id') if 'delete_session_id' in d else pk
+            target_version = integer(d, 'version')
             with transaction.atomic():
-                deleted, _ = Session.objects.filter(pk=pk, version=session.version).delete()
+                deleted, _ = Session.objects.filter(pk=target_pk, version=target_version).delete()
                 c.require(deleted == 1, 'The game changed. Review the refreshed screen and try again.')
-                next_session = Session.objects.order_by('-pk').first()
+                next_session = Session.objects.filter(pk=pk).first()
+                if next_session is None:
+                    next_session = Session.objects.order_by('-pk').first()
                 if next_session is None:
                     next_session = Session.objects.create(name=default_name(), state=encode(c.Game()))
             response = redirect('settings', pk=next_session.pk)
             if request.headers.get('HX-Request') == 'true':
                 return HttpResponse(headers={'HX-Redirect': response.url})
             return response
-        elif op == 'initiate':
+        c.require(integer(d, 'version') == session.version, 'The game changed. Review the refreshed screen and try again.')
+        if session_finished(g, decode_receipt(receipt) if receipt else None):
+            c.require(op == 'undo_hand',
+                      'Game completed. Reopen the final hand to make corrections or create a new session.')
+        if op == 'initiate':
             g = c.initiate_game(g)
             history.append(snapshot(g, 'initiate', amount=c.BUY_IN_UNIT))
         elif op == 'add':
@@ -205,15 +254,15 @@ def change(request, pk, tab):
             chips = integer(d, 'amount')
             g = c.buy_in(g, pid, chips)
             history.append(snapshot(g, op, pid, chips))
+        elif op == 'edit_buy_in':
+            c.require(tab == 'home', 'Edit buy-ins from Home.')
+            g, history = edit_buyin(history, g, pid, integer(d, 'amount'))
         elif op in ('leave', 'rejoin'):
             g = (c.leave_player if op == 'leave' else c.rejoin_player)(g, pid)
             history.append(snapshot(g, op, pid))
         elif op == 'ante':
             c.require(c.is_initiated(g), 'The initial ante is fixed at 100. Initiate the game first.')
             g = c.set_ante(g, integer(d, 'amount'))
-        elif op == 'session_name':
-            name = d.get('name', '').strip()
-            c.require(0 < len(name) <= 100, 'Enter a session name (1–100 characters).')
         elif op in ('start', 'start_final'):
             c.require(c.is_initiated(g), 'Initiate the game in Settings first.')
             g = c.start_hand(g, final=op == 'start_final')
@@ -254,7 +303,14 @@ def change(request, pk, tab):
                     request,
                     session,
                     tab,
-                    settlement_error=str(e)
+                    settlement_error=str(e),
+                    rank_values={
+                        p: d.get(f'rank_{p}', '')
+                        for p in c.hand_view(g).live
+                    },
+                    missing_rank_ids=(
+                        e.eligible if isinstance(e, c.MissingWinnerRank) else ()
+                    )
                 )
 
             receipt = encode(result)
@@ -275,7 +331,7 @@ def change(request, pk, tab):
         # Stale tabs or repeat submissions cannot spend chips twice.
         updated = Session.objects.filter(pk=pk, version=session.version).update(
             state=encode(g), history=history, last_receipt=receipt, pending_seed=seed,
-            name=name, version=F('version')+1)
+            version=F('version')+1)
         c.require(updated == 1, 'The game changed. Review the refreshed screen and try again.')
     except (c.GameError, OperationalError) as e:
         session.refresh_from_db()

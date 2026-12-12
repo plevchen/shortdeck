@@ -6,10 +6,12 @@
     </span>
 </td>
 <td class="relative whitespace-nowrap px-3 py-3 text-center text-3xl font-semibold 2xl:text-4xl {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}" data-chips>{{ r.balance }}</td>
-<td class="relative whitespace-nowrap px-3 py-3 text-center text-3xl font-semibold 2xl:text-4xl {% if r.action_status == 'Raised' %}text-[#43AEFF]{% else %}text-slate-500{% endif %} {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}" data-chips>{{ r.committed }}</td>
+{% if g.hand %}
+    <td class="relative whitespace-nowrap px-3 py-3 text-center text-3xl font-semibold 2xl:text-4xl {% if r.action_status == 'Raised' %}text-[#43AEFF]{% else %}text-slate-500{% endif %} {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}" data-chips>{{ r.committed }}</td>
+{% endif %}
 <td class="px-3 py-3">
     {% if r.can_act and not r.action_status %}
-        <div class="flex flex-wrap items-center justify-center gap-x-10 gap-y-2">
+        <div class="flex flex-wrap items-center justify-center gap-x-10 gap-y-2 rounded-xl {% if r.to_call %}ring-2 ring-red-500 ring-offset-4{% endif %}">
             <form method="post" action="{{ change_url }}" class="flex items-center gap-1.5">
                 {% include 'game/hidden.html' %}
                 <input type="hidden" name="op" value="action">
@@ -61,26 +63,81 @@
         <div class="flex items-center justify-center gap-3">
             <span class="text-lg font-medium 2xl:text-xl {% if r.action_status == 'Raised' %}text-[#43AEFF]{% else %}text-gray-900{% endif %} {% if r.folded %}line-through decoration-gray-500{% endif %}">{{ r.action_status }}{% if r.action_status == 'Raised' %} <span data-chips>{{ r.street_bet }}</span>{% endif %}</span>
             {% if r.edit_action %}
-                <button type="button" data-edit-action="{{ r.edit_action.index }}" title="Edit {{ r.name }}'s action" aria-label="Edit {{ r.name }}'s action"
+                <a href="{% url 'history' session.pk %}?edit={{ r.edit_action.index }}#action-editor-{{ r.edit_action.index }}" hx-boost="false" title="Edit {{ r.name }}'s action" aria-label="Edit {{ r.name }}'s action"
                         class="inline-flex cursor-pointer items-center justify-center rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-[#43AEFF] focus-visible:outline-2 focus-visible:outline-[#43AEFF]">
                     {% include 'game/icon.html' with icon='edit' %}
-                </button>
+                </a>
             {% endif %}
         </div>
+    {% elif not g.hand and r.buyin_edit %}
+        <details class="group text-center" {% if r.buyin_error %}open{% endif %}>
+            <summary class="inline-flex cursor-pointer list-none items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500 [&::-webkit-details-marker]:hidden group-open:hidden">
+                {% include 'game/icon.html' with icon='edit' %} Edit buy-in
+            </summary>
+            <form method="post" action="{{ change_url }}" data-buyin-form novalidate
+                  class="flex flex-col items-center gap-2">
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    {% include 'game/hidden.html' %}
+                    <input type="hidden" name="op" value="edit_buy_in">
+                    <input type="hidden" name="player" value="{{ r.id }}">
+                    <input data-1p-ignore autocomplete="off" type="number" name="amount"
+                           class="w-24 rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 outline-none aria-[invalid=false]:border-gray-300 aria-[invalid=false]:focus:border-[#43AEFF] aria-[invalid=false]:focus:ring-2 aria-[invalid=false]:focus:ring-sky-100 aria-invalid:border-red-500 aria-invalid:ring-2 aria-invalid:ring-red-100"
+                           aria-label="Corrected buy-in for {{ r.name }}"
+                           min="5000" max="{{ r.buyin_edit.limit }}" step="5000"
+                           value="{% if r.buyin_error %}{{ r.buyin_value }}{% else %}{{ r.buyin_edit.amount }}{% endif %}"
+                           data-original-amount="{{ r.buyin_edit.amount }}"
+                           aria-invalid="{% if r.buyin_error %}true{% else %}false{% endif %}"
+                           aria-describedby="buyin-error-{{ r.id }}" required>
+                    <button type="submit" class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#43AEFF] bg-white px-4 py-2 text-sm font-medium text-[#43AEFF] hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-[#43AEFF]">
+                        {% include 'game/icon.html' with icon='check' %} Save
+                    </button>
+                    <button type="button" data-buyin-cancel class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500">
+                        Cancel
+                    </button>
+                </div>
+                <p id="buyin-error-{{ r.id }}" data-buyin-error role="alert"
+                   class="text-center text-sm font-medium text-red-700" {% if not r.buyin_error %}hidden{% endif %}>{{ r.buyin_error|default:'' }}</p>
+            </form>
+        </details>
     {% elif not g.hand and r.can_buy %}
-        <a
-            href="{% url 'settings' session.pk %}"
-            hx-boost="false"
-            class="inline-flex items-center justify-center gap-2
-                rounded-full border border-sky-400
-                px-4 py-2 text-lg font-medium text-sky-400
-                transition-colors hover:bg-sky-50"
-        >
-            {% include 'game/icon.html' with icon='banknotes' %}
-            Buy-in
-        </a>
+        <div class="flex flex-col items-center gap-2" data-buyin-group>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+                <form method="post" action="{{ change_url }}" data-buyin-form novalidate class="flex items-center gap-2">
+                    {% include 'game/hidden.html' %}
+                    <input type="hidden" name="op" value="buy_in">
+                    <input type="hidden" name="player" value="{{ r.id }}">
+                    <input data-1p-ignore autocomplete="off"
+                           class="w-24 rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 outline-none aria-[invalid=false]:border-gray-300 aria-[invalid=false]:focus:border-[#43AEFF] aria-[invalid=false]:focus:ring-2 aria-[invalid=false]:focus:ring-sky-100 aria-invalid:border-red-500 aria-invalid:ring-2 aria-invalid:ring-red-100"
+                           aria-label="Buy-in for {{ r.name }}" name="amount" type="number"
+                           min="5000" step="5000"
+                           value="{% if r.buyin_error %}{{ r.buyin_value }}{% else %}5000{% endif %}"
+                           aria-invalid="{% if r.buyin_error %}true{% else %}false{% endif %}"
+                           aria-describedby="buyin-error-{{ r.id }}"
+                           {% if not r.unlimited %}max="{{ r.limit }}"{% endif %} required>
+                    <button type="submit"
+                            class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-sky-400 bg-white px-4 py-2 text-sm whitespace-nowrap font-medium text-sky-400 transition-colors hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
+                        {% include 'game/icon.html' with icon='banknotes' %} Buy-in
+                    </button>
+                </form>
+                {% if not r.unlimited %}
+                    <form method="post" action="{{ change_url }}">
+                        {% include 'game/hidden.html' %}
+                        <input type="hidden" name="op" value="buy_in">
+                        <input type="hidden" name="player" value="{{ r.id }}">
+                        <input type="hidden" name="amount" value="{{ r.limit }}">
+                        <button type="submit"
+                                class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#43AEFF] bg-[#43AEFF] px-4 py-2 text-sm whitespace-nowrap font-medium text-white transition-colors hover:bg-[#3788FF] hover:border-[#3788FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788FF]"
+                                title="Buy in for {{ r.limit }} chips">
+                            {% include 'game/icon.html' with icon='circle-stack' %} Max
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+            <p id="buyin-error-{{ r.id }}" data-buyin-error role="alert"
+               class="text-center text-sm font-medium text-red-700" {% if not r.buyin_error %}hidden{% endif %}>{{ r.buyin_error|default:'' }}</p>
+        </div>
     {% else %}
-        <span class="text-lg {% if r.active and not g.hand and r.balance == 0 %}text-[#43AEFF]{% else %}text-gray-400{% endif %}">
+        <span class="text-lg text-gray-400">
             {% if not r.active %}
                 Left table
             {% elif g.hand.final and not r.participating %}
@@ -88,7 +145,7 @@
             {% elif r.participating and r.balance == 0 %}
                 All-in
             {% elif not g.hand and r.balance == 0 %}
-                Needs buy-in
+                No eligible buy-in available
             {% else %}
                 —
             {% endif %}
