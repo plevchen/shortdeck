@@ -1,0 +1,73 @@
+<section class="bg-white py-4">
+    <h2 class="text-lg font-semibold text-gray-800">Game settings</h2>
+
+    {% if finished %}
+        <p class="mt-3 text-sm text-gray-500">Game completed. See Home for final results and payment instructions.</p>
+    {% else %}
+        {% if not initiated %}
+            <div class="mt-4 flex flex-wrap items-center gap-3" data-setting-edit>
+                <span id="buy-in-unit-label" class="text-sm font-medium w-28">Minimum buy-in</span>
+
+                <div data-setting-display>
+                    <div class="flex items-center gap-3">
+                        <span class="w-24 text-center text-lg font-semibold text-gray-800" data-chips>{{ g.buy_in_unit }}</span>
+                        <button type="button" data-setting-toggle aria-controls="buy-in-unit-editor" aria-expanded="false"
+                                class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 whitespace-nowrap transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40"
+                                {% if g.hand %}disabled{% endif %}>
+                            {% include 'game/icon.html' with icon='edit' %} Edit
+                        </button>
+                    </div>
+                </div>
+
+                {% if not g.hand %}
+                    <div id="buy-in-unit-editor" data-setting-editor hidden>
+                        <form method="post" action="{{ change_url }}" class="flex flex-wrap items-center gap-3">
+                            {% include 'game/hidden.html' %}
+                            <input type="hidden" name="op" value="buy_in_unit">
+                            <input data-1p-ignore autocomplete="off"
+                                   class="w-24 min-w-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-center text-sm text-gray-900 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15"
+                                   type="number" name="amount" min="100" step="100" value="{{ g.buy_in_unit }}" required
+                                   aria-labelledby="buy-in-unit-label">
+                            <button type="submit"
+                                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 whitespace-nowrap transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
+                                {% include 'game/icon.html' with icon='check' %} Save
+                            </button>
+                        </form>
+                    </div>
+                {% endif %}
+            </div>
+        {% endif %}
+        <div class="mt-4 flex flex-wrap items-center gap-3" data-setting-edit>
+            <span id="ante-label" class="text-sm font-medium {% if not initiated %}w-28{% endif %}">Ante</span>
+
+            <div data-setting-display>
+                <div class="flex items-center gap-3">
+                    <span class="w-24 text-center text-lg font-semibold text-gray-800" data-chips>{{ g.ante }}</span>
+                    <button type="button" data-setting-toggle aria-controls="ante-editor" aria-expanded="false"
+                            class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 whitespace-nowrap transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40"
+                            {% if g.hand %}disabled{% endif %}>
+                        {% include 'game/icon.html' with icon='edit' %} Edit
+                    </button>
+                </div>
+            </div>
+
+            {% if not g.hand %}
+                <div id="ante-editor" data-setting-editor hidden>
+                    <form method="post" action="{{ change_url }}" class="flex flex-wrap items-center gap-3">
+                        {% include 'game/hidden.html' %}
+                        <input type="hidden" name="op" value="ante">
+                        <input data-1p-ignore autocomplete="off"
+                               class="w-24 min-w-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-center text-sm text-gray-900 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15"
+                               type="number" name="amount" min="100" step="100" value="{{ g.ante }}" required
+                               aria-labelledby="ante-label">
+                        <button type="submit"
+                                class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 whitespace-nowrap transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
+                            {% include 'game/icon.html' with icon='check' %} Save
+                        </button>
+                    </form>
+                </div>
+            {% endif %}
+        </div>
+
+    {% endif %}
+</section>

@@ -14,7 +14,7 @@ class Command(BaseCommand):
             g = c.add_player(g, pid, name)
             history.append(snapshot(g, 'join', pid))
         g = c.initiate_game(g)
-        history.append(snapshot(g, 'initiate', amount=c.BUY_IN_UNIT))
+        history.append(snapshot(g, 'initiate', amount=g.buy_in_unit))
         for i, winner in enumerate(['A','B','A','D','E','B','C','D']):
             g = c.start_hand(g)
             g = c.act(g, c.Action('raise_to','A',200))

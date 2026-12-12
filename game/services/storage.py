@@ -1,6 +1,6 @@
 """JSON adapter for the immutable calculation engine; never use pickle."""
 from dataclasses import asdict
-from .calculations import Game, Player, Hand, Action, Receipt, Settlement, Pot
+from .calculations import Game, Player, Hand, Action, Receipt, Settlement, Pot, BUY_IN_UNIT
 
 
 def encode(value):
@@ -12,7 +12,9 @@ def decode_game(data):
         return Game()
     hand = data['hand']
     return Game(tuple(Player(**p) for p in data['players']), data['ante'], data['hands_played'],
-                None if hand is None else Hand(hand['final'], tuple(Action(**a) for a in hand['actions'])))
+                None if hand is None else Hand(hand['final'], tuple(Action(**a) for a in hand['actions']),
+                                               hand.get('include_departed', False)),
+                data.get('buy_in_unit', BUY_IN_UNIT))
 
 
 def decode_receipt(data):
@@ -47,7 +49,6 @@ def chart_data(history, game):
                    'buyin': (e['kind'] == 'buy_in' and e['player'] == p.id)
                              or (e['kind'] == 'initiate' and e['players'][p.id]['active']),
                    'amount': e['amount']} for e in events]
-        # A cash-out is shown as the final stack dropping to zero in balance mode.
         traces.append({'name': p.name, 'id': p.id, 'active': p.active, 'color_index': first_seen.get(p.id, 0), 'points': points})
     return traces
 
@@ -58,25 +59,19 @@ def hand_ledger(history, game):
     Columns follow first appearance, not current seating. None means absent
     or not participating; zero is a recorded numeric value.
     """
-    from .calculations import hand_view
+    from .calculations import hand_view, retained_stack
 
     names = {p.id: p.name for p in game.players}
     order = dict.fromkeys(pid for event in history for pid in event['players'])
     order.update(dict.fromkeys(names))
     columns = [{'id': pid, 'name': names.get(pid, pid)} for pid in order]
     buyins = {}
-    cashouts = {}
-    previous = {}
     for event in history:
         number = event['hand']
         pid = event.get('player')
         if event['kind'] == 'buy_in' and number > 0:
             key = (number, pid)
             buyins[key] = buyins.get(key, 0) + event['amount']
-        elif event['kind'] == 'leave' and number > 0 and pid in previous:
-            key = (number, pid)
-            cashouts[key] = cashouts.get(key, 0) + previous[pid]['balance']
-        previous = event['players']
 
     hands = []
     for event in history:
@@ -88,8 +83,8 @@ def hand_ledger(history, game):
             continue
         receipt = decode_receipt(event['receipt'])
         view = hand_view(receipt.before)
-        before = {p.id: p.balance for p in receipt.before.players}
-        after = {p.id: p.balance for p in receipt.after.players}
+        before = {p.id: retained_stack(p) for p in receipt.before.players}
+        after = {p.id: retained_stack(p) for p in receipt.after.players}
         ranks = dict(receipt.ranks)
         winnings = dict(receipt.settlement.winnings)
         refunds = dict(receipt.settlement.refunds)
@@ -107,23 +102,19 @@ def hand_ledger(history, game):
                 status = 'Lost'
             # A buy-in by a player who joined after this hand still belongs here.
             bought = buyins.get((number, pid), 0)
-            cashed = cashouts.get((number, pid), 0)
             cells.append({
                 'initial': before.get(pid), 'bet': bet, 'status': status,
                 'won': won, 'refund': refunds.get(pid, 0),
                 'result': after.get(pid),
                 'buyin': bought if pid in after or bought else None,
-                'cashout': cashed if pid in after or cashed else None,
             })
         hands.append({'number': number, 'final': receipt.before.hand.final,
-                      'cells': cells, 'has_cashouts': any(cell['cashout'] for cell in cells)})
+                      'cells': cells})
     return {'columns': columns, 'hands': hands}
 
 
 def editable_buyins(history, game):
     """Return current-interval purchases that can still be corrected."""
-    from .calculations import BUY_IN_UNIT
-
     if game.hand is not None:
         return {}
     players = {p.id: p for p in game.players}
@@ -144,7 +135,7 @@ def editable_buyins(history, game):
                 continue
             maximum = max((v['balance'] for q, v in previous.items()
                            if q != pid and v['active']), default=0)
-            limit = maximum // BUY_IN_UNIT * BUY_IN_UNIT
+            limit = maximum // game.buy_in_unit * game.buy_in_unit
             if old > 0 and old <= limit:
                 edits[pid] = {'index': index, 'amount': old, 'limit': limit}
     return edits
@@ -162,7 +153,7 @@ def edit_buyin(history, game, pid, chips):
     c.require(game.hand is None, 'Finish or cancel the open hand first.')
     edit = editable_buyins(history, game).get(pid)
     c.require(edit is not None, 'This buy-in can no longer be edited.')
-    c.amount(chips, c.BUY_IN_UNIT, positive=True)
+    c.amount(chips, game.buy_in_unit, positive=True)
     c.require(chips <= edit['limit'], f"Maximum buy-in is {edit['limit']:,} chips.")
     delta = chips - edit['amount']
     updated = deepcopy(history)
@@ -177,7 +168,7 @@ def edit_buyin(history, game, pid, chips):
             previous = updated[i - 1]['players']
             maximum = max((v['balance'] for q, v in previous.items()
                            if q != other and v['active']), default=0)
-            limit = maximum // c.BUY_IN_UNIT * c.BUY_IN_UNIT
+            limit = maximum // game.buy_in_unit * game.buy_in_unit
             c.require(event['amount'] <= limit,
                       'This correction would exceed the limit of a later buy-in. Edit that buy-in first.')
         c.require(pid in event['players'] and event['players'][pid]['active'],

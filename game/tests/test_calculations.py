@@ -147,7 +147,7 @@ class PotTests(unittest.TestCase):
 
 
 class GameTests(unittest.TestCase):
-    def test_buy_in_cap_and_cashout(self):
+    def test_buy_in_cap_and_retained_stack(self):
         g = game_with(121000, 4000)
         g = add_player(g, 'C', 'Carol')
         self.assertEqual(buy_in_limit(g, 'C'), 120000)
@@ -158,9 +158,12 @@ class GameTests(unittest.TestCase):
         g = buy_in(g, 'C', 120000)
         g = leave_player(g, 'C')
         c = g.players[2]
-        self.assertEqual((c.active, c.balance, c.cashed_out, c.net), (False, 0, 120000, 0))
+        self.assertEqual((c.active, c.balance, c.cashed_out, c.net), (False, 120000, 0, 0))
         g = rejoin_player(g, 'C')
-        g = buy_in(g, 'C', 5000)
+        self.assertEqual(g.players[2].balance, 120000)
+        self.assertEqual(buy_in_limit(g, 'C'), 0)
+        with self.assertRaises(GameError):
+            buy_in(g, 'C', 5000)
         check_balance(g)
 
     def test_opening_buyin_and_excludes_own_stack(self):
@@ -286,12 +289,51 @@ class GameTests(unittest.TestCase):
                           Player('E', 'E', 0, cashed_out=4600, active=False)))
         check_balance(g)
         g = start_hand(g, final=True)
-        self.assertEqual(hand_view(g).contributions, {'A': 3100, 'B': 2200, 'D': 100})
+        self.assertEqual(hand_view(g).contributions, {'A': 3100, 'B': 2200, 'D': 100, 'E': 4600})
         with self.assertRaises(GameError):
             act(g, Action('call', 'A'))
         g, r = settle_hand(g, {'D': 1}, seed=9)
-        self.assertEqual([p.balance for p in g.players], [10000, 5000, 15000, 25400, 0])
+        self.assertEqual([p.balance for p in g.players], [10000, 5000, 15000, 30000, 0])
+        self.assertEqual(g.players[-1].cashed_out, 0)
         check_balance(g)
+
+    def test_departed_final_round_screenshot(self):
+        g = Game(players=(Player('A','A',14900,40000),
+                          Player('B','B',15900,15000),
+                          Player('C','C',18500,5000),
+                          Player('D','D',19900,15000),
+                          Player('E','E',10800,5000)))
+        g = leave_player(g, 'C')
+        normal = start_hand(g)
+        self.assertNotIn('C', hand_view(normal).live)
+        opened = start_hand(g, final=True)
+        self.assertEqual(hand_view(opened).contributions,
+                         {'A':4900,'B':900,'C':3500,'D':4900,'E':800})
+        self.assertEqual(hand_view(opened).pot,15000)
+        self.assertEqual(cancel_hand(opened), g)
+        for winner in ('A','C'):
+            with self.subTest(winner=winner):
+                after, receipt = settle_hand(opened, {winner:1}, seed=1)
+                departed = after.players[2]
+                self.assertEqual(departed.balance,30000 if winner == 'C' else 15000)
+                self.assertFalse(departed.active)
+                self.assertEqual(departed.cashed_out,0)
+                self.assertEqual(departed.net,25000 if winner == 'C' else 10000)
+                self.assertEqual(sum(p.net for p in after.players),0)
+                self.assertEqual(undo_hand(after,receipt),opened)
+                check_balance(after)
+        after, receipt = settle_hand(opened, {'A':1,'C':1}, seed=1)
+        self.assertEqual(after.players[2].balance,22500)
+        check_balance(after)
+
+    def test_departed_only_final_and_exact_multiple_excluded(self):
+        g = game_with(6500,3500,5000)
+        g = leave_player(leave_player(leave_player(g,'A'),'B'),'C')
+        opened = start_hand(g, final=True)
+        self.assertEqual(hand_view(opened).contributions,{'A':1500,'B':3500})
+        after, _ = settle_hand(opened, {'B':1}, seed=1)
+        self.assertEqual([p.balance for p in after.players],[5000,5000,5000])
+        check_balance(after)
 
     def test_mutations_blocked_mid_hand(self):
         g = start_hand(game_with(5000, 5000))
@@ -344,14 +386,14 @@ if __name__ == '__main__':
 
 
 class InitiationTests(unittest.TestCase):
-    def test_fixed_starting_stacks_and_ante(self):
+    def test_starting_stacks_and_configured_ante(self):
         draft = Game(ante=300)
         for pid in ('A', 'B', 'C'):
             draft = add_player(draft, pid, pid)
         self.assertFalse(is_initiated(draft))
         g = initiate_game(draft)
         self.assertTrue(is_initiated(g))
-        self.assertEqual(g.ante, 100)
+        self.assertEqual(g.ante, 300)
         self.assertEqual(g.hands_played, 0)
         self.assertIsNone(g.hand)
         self.assertEqual([p.balance for p in g.players], [5000]*3)
@@ -359,7 +401,7 @@ class InitiationTests(unittest.TestCase):
         self.assertEqual([p.net for p in g.players], [0]*3)
         self.assertEqual([p.balance for p in draft.players], [0]*3)
         check_balance(g)
-        self.assertEqual(hand_view(start_hand(g)).pot, 300)
+        self.assertEqual(hand_view(start_hand(g)).pot, 900)
 
     def test_requires_two_active_players(self):
         g = add_player(Game(), 'A', 'Alice')
@@ -450,3 +492,67 @@ class FinalPaymentsTests(unittest.TestCase):
                     received[q] += v
             self.assertEqual(received, {pid: max(0, net) for pid, net in nets.items()})
             self.assertEqual(payments, settlement_payments(g))
+
+
+class DraftRemovalTests(unittest.TestCase):
+    def test_remove_and_readd_before_initiation(self):
+        from game.services.calculations import remove_draft_player
+        g = add_player(add_player(add_player(Game(), 'A', 'A'), 'B', 'B'), 'C', 'C')
+        result = remove_draft_player(g, 'B')
+        self.assertEqual([p.id for p in result.players], ['A', 'C'])
+        self.assertEqual(len(g.players), 3)
+        result = add_player(result, 'D', 'B')
+        self.assertEqual(hand_view(start_hand(initiate_game(result))).pot, 300)
+
+    def test_reject_unknown_or_funded_player(self):
+        from game.services.calculations import remove_draft_player
+        g = add_player(add_player(Game(), 'A', 'A'), 'B', 'B')
+        with self.assertRaises(GameError):
+            remove_draft_player(g, 'missing')
+        funded = initiate_game(g)
+        with self.assertRaises(GameError):
+            remove_draft_player(funded, 'A')
+        with self.assertRaises(GameError):
+            remove_draft_player(start_hand(funded), 'A')
+
+
+class ConfigurableBuyInTests(unittest.TestCase):
+    def test_custom_setup_and_final_round(self):
+        from game.services.calculations import set_buy_in_unit, final_remainder
+        g = set_buy_in_unit(Game(), 10000)
+        g = set_ante(g, 300)
+        for pid in ('A', 'B'):
+            g = add_player(g, pid, pid)
+        g = initiate_game(g)
+        self.assertEqual([p.balance for p in g.players], [10000, 10000])
+        opened = start_hand(g)
+        self.assertEqual(hand_view(opened).pot, 600)
+        self.assertEqual(list(hand_view(opened).remaining.values()), [9700, 9700])
+        after, receipt = settle_hand(opened, {'A': 1}, seed=1)
+        self.assertEqual([p.balance for p in after.players], [10300, 9700])
+        self.assertEqual(buy_in_limit(after, 'B'), 0)
+        with self.assertRaises(GameError):
+            set_buy_in_unit(after, 5000)
+        after = leave_player(after, 'B')
+        self.assertEqual(final_remainder(after.players[1], after.buy_in_unit), 9700)
+        final = start_hand(after, final=True)
+        self.assertEqual(hand_view(final).contributions, {'A': 300, 'B': 9700})
+        settled, receipt = settle_hand(final, {'B': 1}, seed=1)
+        self.assertEqual([p.balance for p in settled.players], [10000, 10000])
+        self.assertEqual(settled.players[1].cashed_out, 0)
+        check_balance(settled)
+
+    def test_custom_buy_in_limit_and_validation(self):
+        from game.services.calculations import set_buy_in_unit
+        for chips in (0, -100, 155, True):
+            with self.assertRaises(GameError):
+                set_buy_in_unit(Game(), chips)
+        g = Game(players=(Player('A', 'A', 23000, 30000),
+                          Player('B', 'B', 0, 0), Player('C', 'C', 7000, 0)),
+                 buy_in_unit=10000)
+        check_balance(g)
+        self.assertEqual(buy_in_limit(g, 'B'), 20000)
+        for chips in (5000, 30000):
+            with self.assertRaises(GameError):
+                buy_in(g, 'B', chips)
+        self.assertEqual(buy_in(g, 'B', 20000).players[1].balance, 20000)

@@ -19,6 +19,91 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(restored,r)
         self.assertEqual(c.undo_hand(after,restored),g)
 
+    def test_departed_final_ledger_and_legacy_receipt(self):
+        from dataclasses import replace
+        g = c.Game(players=(c.Player('A','A',6500,5000),
+                            c.Player('B','B',3500,5000)))
+        g = c.leave_player(g,'B')
+        opened = c.start_hand(g,final=True)
+        after, receipt = c.settle_hand(opened,{'B':1},seed=1)
+        restored = decode_receipt(json.loads(json.dumps(encode(receipt))))
+        self.assertEqual(restored,receipt)
+        ledger = hand_ledger([snapshot(after,'hand',receipt=receipt)],after)
+        cell = ledger['hands'][0]['cells'][1]
+        self.assertEqual((cell['initial'],cell['bet'],cell['result'],cell['status']),
+                         (3500,3500,5000,'Won 1'))
+        # Old receipts must not reinterpret the participants retroactively.
+        old = c.Game(players=(c.Player('A','A',6500,5000),
+                              c.Player('B','B',6000,5000),
+                              c.Player('C','C',0,5000,2500,False)))
+        old = replace(old,hand=c.Hand(final=True))
+        old_after, old_receipt = c.settle_hand(old,{'A':1},seed=2)
+        data = encode(old_receipt)
+        del data['before']['hand']['include_departed']
+        decoded = decode_receipt(data)
+        self.assertEqual(c.hand_view(decoded.before).contributions,{'A':1500,'B':1000})
+        self.assertEqual(decoded,old_receipt)
+        self.assertEqual(c.undo_hand(old_after,decoded),old)
+
+    def test_retained_stack_ledger_rejoin_and_final(self):
+        # F leaves with 12,000; subsequent hands must not deduct antes.
+        g = c.Game(players=(c.Player('A','A',6500,10000),
+                            c.Player('B','B',6500,10000),
+                            c.Player('F','F',12000,5000)))
+        g = c.leave_player(g, 'F')
+        self.assertEqual(g.players[2].balance, 12000)
+        self.assertEqual(g.players[2].net, 7000)
+        history = [snapshot(g, 'leave', 'F')]
+        for winner in ('A','B'):
+            opened = c.start_hand(g)
+            self.assertNotIn('F', c.hand_view(opened).contributions)
+            self.assertEqual(c.standings(opened)[2]['balance'], 12000)
+            g, receipt = c.settle_hand(opened, {winner: 1}, seed=1)
+            history.append(snapshot(g, 'hand', receipt=receipt))
+        rejoined = c.rejoin_player(g, 'F')
+        self.assertEqual(rejoined.players[2].balance, 12000)
+        self.assertEqual(rejoined.players[2].bought_in, 5000)
+        self.assertEqual(c.hand_view(c.start_hand(rejoined)).contributions['F'],100)
+        final = c.start_hand(g, final=True)
+        self.assertEqual(c.hand_view(final).contributions['F'], 2000)
+        self.assertEqual(c.standings(final)[2]['balance'], 10000)
+        self.assertEqual(c.cancel_hand(final), g)
+        after, receipt = c.settle_hand(final, {'A':1}, seed=1)
+        history.append(snapshot(after, 'hand', receipt=receipt))
+        self.assertEqual(after.players[2].balance, 10000)
+        self.assertEqual(after.players[2].net, 5000)
+        self.assertEqual(sum(p.net for p in after.players), 0)
+        self.assertEqual(c.undo_hand(after, receipt), final)
+        self.assertEqual(decode_game(json.loads(json.dumps(encode(after)))), after)
+        ledger = hand_ledger(history, after)
+        self.assertEqual([(h['cells'][2]['initial'], h['cells'][2]['bet'],
+                           h['cells'][2]['result']) for h in ledger['hands']],
+                         [(12000,None,12000), (12000,None,12000), (12000,2000,10000)])
+        self.assertEqual([p['balance'] for p in chart_data(history, after)[2]['points']],
+                         [12000,12000,12000,10000])
+
+    def test_legacy_departed_stack_display_and_rejoin(self):
+        g = c.Game(players=(c.Player('A','A',6500,10000),
+                            c.Player('B','B',6500,10000),
+                            c.Player('F','F',0,5000,12000,False)))
+        c.check_balance(g)
+        self.assertEqual(c.standings(g)[2]['balance'], 12000)
+        rejoined = c.rejoin_player(g, 'F')
+        self.assertEqual((rejoined.players[2].balance, rejoined.players[2].cashed_out), (12000,0))
+        self.assertEqual(rejoined.players[2].net, g.players[2].net)
+        opened = c.start_hand(g)
+        g, receipt = c.settle_hand(opened, {'A':1}, seed=1)
+        history = [snapshot(g,'hand',receipt=receipt)]
+        final = c.start_hand(g,final=True)
+        self.assertEqual(c.standings(final)[2]['balance'],10000)
+        after, receipt = c.settle_hand(final, {'A':1}, seed=1)
+        history.append(snapshot(after,'hand',receipt=receipt))
+        ledger = hand_ledger(history,after)
+        self.assertEqual([(h['cells'][2]['initial'], h['cells'][2]['bet'],
+                           h['cells'][2]['result']) for h in ledger['hands']],
+                         [(12000,None,12000),(12000,2000,10000)])
+        self.assertEqual(c.undo_hand(after,decode_receipt(encode(receipt))),final)
+
     def test_chart_events(self):
         g=c.add_player(c.Game(),'A','Alice')
         history=[snapshot(g,'join','A')]
@@ -41,7 +126,7 @@ class StorageTests(unittest.TestCase):
             self.assertEqual(trace['points'][0]['amount'],5000)
 
 
-    def test_ledger_side_pots_buyins_late_join_and_cashout(self):
+    def test_ledger_side_pots_buyins_late_join_and_leave(self):
         g = c.Game()
         for pid in 'ABCDE':
             g = c.add_player(g, pid, pid)
@@ -77,8 +162,8 @@ class StorageTests(unittest.TestCase):
         self.assertEqual([p['result'] for p in second['cells']], [0,4100,12200,3900,4800,None])
         self.assertEqual([p['status'] for p in second['cells']], ['Lost','Won 2','Won 1','Folded','Folded','—'])
         self.assertEqual([p['buyin'] for p in second['cells']], [5000,0,0,0,0,5000])
-        self.assertTrue(second['has_cashouts'])
-        self.assertEqual(second['cells'][3]['cashout'],3900)
+        self.assertNotIn('has_cashouts', second)
+        self.assertEqual(next(p for p in g.players if p.id == 'D').balance,3900)
         for hand in ledger['hands']:
             for cell in hand['cells']:
                 if cell['bet'] is not None:
@@ -171,3 +256,30 @@ class BuyInEditTests(unittest.TestCase):
         self.assertEqual(hand['cells'][0]['result'], 0)
         self.assertEqual(hand['cells'][0]['buyin'], 5000)
         self.assertEqual(decode_receipt(history[1]['receipt']), receipt)
+
+
+class CustomBuyInStorageTests(unittest.TestCase):
+    def test_legacy_and_custom_roundtrip(self):
+        legacy = encode(c.Game())
+        del legacy['buy_in_unit']
+        self.assertEqual(decode_game(legacy), c.Game())
+        g = c.set_buy_in_unit(c.Game(), 10000)
+        self.assertEqual(decode_game(json.loads(json.dumps(encode(g)))), g)
+        g = c.initiate_game(c.add_player(c.add_player(g, 'A', 'A'), 'B', 'B'))
+        history = [snapshot(g, 'initiate', amount=g.buy_in_unit)]
+        g = c.start_hand(g)
+        g = c.act(g, c.Action('all_in', 'A'))
+        g = c.act(g, c.Action('call', 'B'))
+        g, receipt = c.settle_hand(g, {'B': 1}, seed=1)
+        self.assertEqual(decode_receipt(json.loads(json.dumps(encode(receipt)))), receipt)
+        history.append(snapshot(g, 'hand', receipt=receipt))
+        g = c.buy_in(g, 'A', 20000)
+        history.append(snapshot(g, 'buy_in', 'A', 20000))
+        from game.services.storage import editable_buyins, edit_buyin
+        self.assertEqual(editable_buyins(history, g)['A']['limit'], 20000)
+        corrected, events = edit_buyin(history, g, 'A', 10000)
+        self.assertEqual(corrected.players[0].balance, 10000)
+        self.assertEqual(events[-1]['amount'], 10000)
+        self.assertEqual(chart_data(events, corrected)[0]['points'][-1]['amount'], 10000)
+        with self.assertRaises(c.GameError):
+            edit_buyin(history, g, 'A', 5000)

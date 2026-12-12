@@ -1,0 +1,13 @@
+﻿Hand 1,ABC,B,C,D,E
+Initial,5000,5000,5000,5000,5000
+Bets,100,100,1100,5000,100
+Actions,Folded,Folded,Folded,Won,Folded
+Result,4900,4900,3900,6400,4900
+Buy-ins after,0,0,0,0,0
+,,,,,
+Hand 2,ABC,B,C,D,E
+Initial,4900,4900,3900,6400,4900
+Bets,1600,100,1600,700,1600
+Actions,Lost,Folded,Won 1,Folded,Lost
+Result,3300,4800,7900,5700,3300
+Buy-ins after,0,0,0,0,0

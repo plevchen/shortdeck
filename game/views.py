@@ -1,15 +1,21 @@
+import logging
+from io import BytesIO
 from secrets import randbits
 from uuid import uuid4
+from django.conf import settings
 from django.db.models import F
 from django.db import OperationalError, transaction
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from .models import Session
 from .services import calculations as c
+from .services.history_csv import delete_history_csv, export_directory, save_history_csv
 from .services.storage import encode, decode_game, decode_receipt, snapshot, chart_data, hand_ledger, editable_buyins, edit_buyin
 
+
+logger = logging.getLogger(__name__)
 
 def format_session_date(day):
     return f'{day:%b} {day.day}, {day.year}'
@@ -35,6 +41,55 @@ def named_sessions():
     return list(reversed(sessions))
 
 
+def history_csv_root():
+    return settings.BASE_DIR / 'game_history'
+
+
+def sync_history_csv(session, display_name=None):
+    """Best-effort mirror after the database update has succeeded."""
+    try:
+        root = history_csv_root()
+        if (not any(event['kind'] == 'hand' for event in session.history)
+                and not export_directory(root, session.pk).exists()):
+            return
+        if display_name is None:
+            display_name = next((saved.display_name for saved in named_sessions()
+                                 if saved.pk == session.pk), None)
+        if display_name is not None:
+            save_history_csv(root, session, display_name)
+    except (OSError, ValueError):
+        logger.exception('Could not update CSV for session %s', session.pk)
+
+
+def sync_day_csvs(day):
+    """Refresh names of existing exports when same-day sessions are renumbered."""
+    for saved in named_sessions():
+        if (timezone.localdate(saved.created_at) == day
+                and export_directory(history_csv_root(), saved.pk).exists()):
+            session = Session.objects.filter(pk=saved.pk).first()
+            if session is not None:
+                sync_history_csv(session, saved.display_name)
+
+
+@require_GET
+def open_history_csv(request, pk):
+    session = get_object_or_404(Session, pk=pk)
+    display_name = next((saved.display_name for saved in named_sessions()
+                         if saved.pk == pk), None)
+    if display_name is None:
+        raise Http404
+    try:
+        path, content = save_history_csv(history_csv_root(), session, display_name)
+    except (OSError, ValueError):
+        logger.exception('Could not export CSV for session %s', pk)
+        return HttpResponse('Could not save the CSV. Check game_history folder permissions and retry.',
+                            status=500, content_type='text/plain')
+    response = FileResponse(BytesIO(content), as_attachment=True,
+                            filename=path.name, content_type='text/csv; charset=utf-8')
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
 @require_GET
 def index(request):
     session = Session.objects.order_by('-pk').first()
@@ -46,6 +101,7 @@ def index(request):
 @require_POST
 def new_session(request):
     session = Session.objects.create(name=default_name(), state=encode(c.Game()))
+    sync_day_csvs(timezone.localdate(session.created_at))
     response = redirect('settings', pk=session.pk)
     if request.headers.get('HX-Request') == 'true':
         return HttpResponse(headers={'HX-Redirect': response.url})
@@ -105,7 +161,7 @@ def context(session, tab, error='', notice=''):
         r['street_bet'] = h.street_bets.get(pid, 0) if h else 0
         r['limit'] = c.buy_in_limit(g, pid) if not finished and not h and r['active'] else 0
         r['unlimited'] = r['limit'] is None
-        r['can_buy'] = not finished and initiated and r['active'] and not h and (r['unlimited'] or r['limit'] >= c.BUY_IN_UNIT)
+        r['can_buy'] = not finished and initiated and r['active'] and not h and (r['unlimited'] or r['limit'] >= g.buy_in_unit)
         r['buyin_edit'] = buyin_edits.get(pid)
         r['action_status'] = ''
         r['edit_action'] = None
@@ -136,7 +192,7 @@ def context(session, tab, error='', notice=''):
             'initiated': initiated, 'finished': finished,
             'can_initiate': not initiated and not h and sum(p.active for p in g.players) >= 2,
             'can_start': not finished and initiated and sum(p.active and p.balance > 0 for p in g.players) >= 2,
-            'can_final': not finished and initiated and sum(p.active and p.balance % c.BUY_IN_UNIT != 0 for p in g.players) >= 2,
+            'can_final': not finished and initiated and sum(c.final_remainder(p, g.buy_in_unit) > 0 for p in g.players) >= 2,
             'chart': chart_data(session.history, g) if tab == 'home' else [], 'sessions': sessions,
             'ledger': hand_ledger(session.history, g) if tab == 'history' else None,
             'session_display_name': session_name,
@@ -144,7 +200,7 @@ def context(session, tab, error='', notice=''):
 
 
 def respond(request, session, tab, error='', notice='', settlement_error='',
-            rank_values=None, missing_rank_ids=()):
+            rank_values=None, missing_rank_ids=(), initiation_error=''):
     template = (
         'game/workspace.html'
         if request.headers.get('HX-Request') == 'true'
@@ -153,6 +209,7 @@ def respond(request, session, tab, error='', notice='', settlement_error='',
 
     ctx = context(session, tab, error, notice)
     ctx['settlement_error'] = settlement_error
+    ctx['initiation_error'] = initiation_error
     rank_values = rank_values or {}
     for row in ctx['rows']:
         row['rank_value'] = rank_values.get(row['id'], '')
@@ -211,6 +268,7 @@ def change(request, pk, tab):
             target_pk = integer(d, 'delete_session_id') if 'delete_session_id' in d else pk
             target_version = integer(d, 'version')
             with transaction.atomic():
+                target = Session.objects.filter(pk=target_pk, version=target_version).first()
                 deleted, _ = Session.objects.filter(pk=target_pk, version=target_version).delete()
                 c.require(deleted == 1, 'The game changed. Review the refreshed screen and try again.')
                 next_session = Session.objects.filter(pk=pk).first()
@@ -218,6 +276,12 @@ def change(request, pk, tab):
                     next_session = Session.objects.order_by('-pk').first()
                 if next_session is None:
                     next_session = Session.objects.create(name=default_name(), state=encode(c.Game()))
+            try:
+                delete_history_csv(history_csv_root(), target_pk)
+            except OSError:
+                logger.exception('Could not remove CSV for session %s', target_pk)
+            if target is not None:
+                sync_day_csvs(timezone.localdate(target.created_at))
             response = redirect('settings', pk=next_session.pk)
             if request.headers.get('HX-Request') == 'true':
                 return HttpResponse(headers={'HX-Redirect': response.url})
@@ -227,14 +291,34 @@ def change(request, pk, tab):
             c.require(op == 'undo_hand',
                       'Game completed. Reopen the final hand to make corrections or create a new session.')
         if op == 'initiate':
+            if (tab == 'settings' and not c.is_initiated(g)
+                    and g.hand is None and g.hands_played == 0
+                    and sum(p.active for p in g.players) < 2):
+                return respond(request, session, tab,
+                               initiation_error='Add at least two players')
             g = c.initiate_game(g)
-            history.append(snapshot(g, 'initiate', amount=c.BUY_IN_UNIT))
+            history.append(snapshot(g, 'initiate', amount=g.buy_in_unit))
+            g = c.start_hand(g)
+            seed = str(randbits(64))
         elif op == 'add':
             pid = uuid4().hex
             player_name = d.get('name', '').strip()
             c.require(0 < len(player_name) <= 40, 'Enter a player name (1–40 characters).')
             g = c.add_player(g, pid, player_name)
             history.append(snapshot(g, 'join', pid))
+        elif op == 'remove_player':
+            c.require(tab == 'settings', 'Remove players from Settings.')
+            g = c.remove_draft_player(g, pid)
+            c.require(receipt is None and all(e['kind'] in ('join', 'leave', 'rejoin')
+                      and e['hand'] == 0 for e in history),
+                      'Cannot remove a player from a session with recorded transactions.')
+            # Drop this draft player's events and remove their ID from all
+            # surviving snapshots, so charts and ledger never include them.
+            history = [
+                {**e, 'players': {key: value for key, value in e['players'].items()
+                                  if key != pid}}
+                for e in history if e.get('player') != pid
+            ]
         elif op == 'rename':
             player_name = d.get('name', '').strip()
             c.require(0 < len(player_name) <= 40, 'Enter a player name (1–40 characters).')
@@ -260,8 +344,10 @@ def change(request, pk, tab):
         elif op in ('leave', 'rejoin'):
             g = (c.leave_player if op == 'leave' else c.rejoin_player)(g, pid)
             history.append(snapshot(g, op, pid))
+        elif op == 'buy_in_unit':
+            c.require(tab == 'settings', 'Change minimum buy-in in Settings.')
+            g = c.set_buy_in_unit(g, integer(d, 'amount'))
         elif op == 'ante':
-            c.require(c.is_initiated(g), 'The initial ante is fixed at 100. Initiate the game first.')
             g = c.set_ante(g, integer(d, 'amount'))
         elif op in ('start', 'start_final'):
             c.require(c.is_initiated(g), 'Initiate the game in Settings first.')
@@ -337,6 +423,8 @@ def change(request, pk, tab):
         session.refresh_from_db()
         return respond(request, session, tab, error=str(e) if isinstance(e, c.GameError) else 'Database busy. Please retry.')
     session.refresh_from_db()
+    if op in ('settle', 'undo_hand', 'buy_in', 'edit_buy_in', 'rename', 'add', 'remove_player'):
+        sync_history_csv(session)
     if op == 'initiate':
         response = redirect('home', pk=pk)
         if request.headers.get('HX-Request') == 'true':

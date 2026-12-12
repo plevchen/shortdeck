@@ -1,6 +1,6 @@
 <td class="relative px-3 py-3 text-center {% if r.folded %}after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-gray-500{% endif %}">
     <span
-        class="block break-words text-3xl font-semibold 2xl:text-4xl {% if not r.active %}text-gray-400{% else %}text-gray-900{% endif %}"
+        class="block break-words text-3xl font-semibold 2xl:text-4xl {% if not r.active and not r.participating %}text-gray-400{% else %}text-gray-900{% endif %}"
     >
         {{ r.name }}
     </span>
@@ -83,7 +83,7 @@
                     <input data-1p-ignore autocomplete="off" type="number" name="amount"
                            class="w-24 rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 outline-none aria-[invalid=false]:border-gray-300 aria-[invalid=false]:focus:border-[#43AEFF] aria-[invalid=false]:focus:ring-2 aria-[invalid=false]:focus:ring-sky-100 aria-invalid:border-red-500 aria-invalid:ring-2 aria-invalid:ring-red-100"
                            aria-label="Corrected buy-in for {{ r.name }}"
-                           min="5000" max="{{ r.buyin_edit.limit }}" step="5000"
+                           min="{{ g.buy_in_unit }}" max="{{ r.buyin_edit.limit }}" step="{{ g.buy_in_unit }}"
                            value="{% if r.buyin_error %}{{ r.buyin_value }}{% else %}{{ r.buyin_edit.amount }}{% endif %}"
                            data-original-amount="{{ r.buyin_edit.amount }}"
                            aria-invalid="{% if r.buyin_error %}true{% else %}false{% endif %}"
@@ -109,8 +109,8 @@
                     <input data-1p-ignore autocomplete="off"
                            class="w-24 rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 outline-none aria-[invalid=false]:border-gray-300 aria-[invalid=false]:focus:border-[#43AEFF] aria-[invalid=false]:focus:ring-2 aria-[invalid=false]:focus:ring-sky-100 aria-invalid:border-red-500 aria-invalid:ring-2 aria-invalid:ring-red-100"
                            aria-label="Buy-in for {{ r.name }}" name="amount" type="number"
-                           min="5000" step="5000"
-                           value="{% if r.buyin_error %}{{ r.buyin_value }}{% else %}5000{% endif %}"
+                           min="{{ g.buy_in_unit }}" step="{{ g.buy_in_unit }}"
+                           value="{% if r.buyin_error %}{{ r.buyin_value }}{% else %}{{ g.buy_in_unit }}{% endif %}"
                            aria-invalid="{% if r.buyin_error %}true{% else %}false{% endif %}"
                            aria-describedby="buyin-error-{{ r.id }}"
                            {% if not r.unlimited %}max="{{ r.limit }}"{% endif %} required>
@@ -138,7 +138,9 @@
         </div>
     {% else %}
         <span class="text-lg text-gray-400">
-            {% if not r.active %}
+            {% if g.hand.final and r.participating and not r.active %}
+                Final only
+            {% elif not r.active %}
                 Left table
             {% elif g.hand.final and not r.participating %}
                 Not in final

@@ -40,7 +40,7 @@ class Player:
     name: str
     balance: int = 0  # settled stack (before any open hand)
     bought_in: int = 0
-    cashed_out: int = 0
+    cashed_out: int = 0  # legacy saved sessions only; new departures retain balance
     active: bool = True
 
     @property
@@ -59,6 +59,7 @@ class Action:
 class Hand:
     final: bool = False
     actions: tuple[Action, ...] = ()
+    include_departed: bool = False  # legacy final receipts keep their original rules
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,7 @@ class Game:
     ante: int = 100
     hands_played: int = 0
     hand: Hand | None = None
+    buy_in_unit: int = BUY_IN_UNIT
 
 
 @dataclass(frozen=True)
@@ -152,6 +154,19 @@ def add_player(game: Game, player_id: str, name: str) -> Game:
     return result
 
 
+def remove_draft_player(game: Game, player_id: str) -> Game:
+    """Remove an unfunded roster entry before the session starts."""
+    _between_hands(game)
+    require(not is_initiated(game) and game.hands_played == 0,
+            "Players can only be removed before initiating the game.")
+    require(all(p.balance == p.bought_in == p.cashed_out == 0 for p in game.players),
+            "Cannot remove a player from a funded session.")
+    _player(game, player_id)
+    result = replace(game, players=tuple(p for p in game.players if p.id != player_id))
+    check_balance(result)
+    return result
+
+
 def rename_player(game: Game, player_id: str, name: str) -> Game:
     _between_hands(game)
     require(isinstance(name, str) and bool(name.strip()), "Player name is required.")
@@ -176,6 +191,17 @@ def set_ante(game: Game, ante: int) -> Game:
     return result
 
 
+def set_buy_in_unit(game: Game, chips: int) -> Game:
+    """Set the session's buy-in denomination before any funding occurs."""
+    _between_hands(game)
+    require(not is_initiated(game) and game.hands_played == 0,
+            "Minimum buy-in can only be changed before initiating the game.")
+    amount(chips, positive=True)
+    result = replace(game, buy_in_unit=chips)
+    check_balance(result)
+    return result
+
+
 def buy_in_limit(game: Game, player_id: str) -> int | None:
     """None = unrestricted opening buy-in; 0 = no legal buy-in."""
     _between_hands(game)
@@ -194,7 +220,7 @@ def buy_in_limit(game: Game, player_id: str) -> int | None:
         default=0
     )
 
-    return highest // BUY_IN_UNIT * BUY_IN_UNIT
+    return highest // game.buy_in_unit * game.buy_in_unit
 
 
 def buy_in(game: Game, player_id: str, chips: int) -> Game:
@@ -207,7 +233,7 @@ def buy_in(game: Game, player_id: str, chips: int) -> Game:
         "Buy-in is only allowed when the player has zero chips."
     )
 
-    amount(chips, BUY_IN_UNIT, positive=True)
+    amount(chips, game.buy_in_unit, positive=True)
 
     require(
         limit is None or chips <= limit,
@@ -226,24 +252,45 @@ def buy_in(game: Game, player_id: str, chips: int) -> Game:
 
 
 def leave_player(game: Game, player_id: str) -> Game:
-    """Cash out the full balance; retain the player and their net result."""
+    """Suspend ordinary play without removing the player's chips."""
     _between_hands(game)
     p = _player(game, player_id)
     require(p.active, "Player has already left.")
-    return _update(game, replace(p, active=False, balance=0, cashed_out=p.cashed_out+p.balance))
+    return _update(game, replace(p, active=False,
+                                 balance=p.balance + p.cashed_out, cashed_out=0))
 
 
 def rejoin_player(game: Game, player_id: str) -> Game:
     _between_hands(game)
     p = _player(game, player_id)
     require(not p.active, "Player is already active.")
-    return _update(game, replace(p, active=True))
+    # Restore chips recorded under the old cash-out-on-leave rule as well.
+    return _update(game, replace(p, active=True,
+                                 balance=p.balance + p.cashed_out, cashed_out=0))
+
+
+def retained_stack(player: Player) -> int:
+    """Full retained stack, including legacy departed-player cash-outs."""
+    return player.balance if player.active else player.balance + player.cashed_out
+
+
+def final_remainder(player: Player, buy_in_unit: int = BUY_IN_UNIT) -> int:
+    """Every player's retained stack contributes its nonzero remainder."""
+    return retained_stack(player) % buy_in_unit
 
 
 def _participants(game: Game) -> dict[str, int]:
     require(game.hand is not None, "No open hand.")
-    return {p.id: p.balance for p in game.players if p.active and p.balance > 0
-            and (not game.hand.final or p.balance % BUY_IN_UNIT != 0)}
+    if not game.hand.final:
+        return {p.id: p.balance for p in game.players if p.active and p.balance > 0}
+    return {
+        # Legacy receipts used only the reserved cash-out remainder as the
+        # starting stack. Keep their original replay and odd-chip rules.
+        p.id: p.balance if p.active or not p.cashed_out else
+        final_remainder(p, game.buy_in_unit)
+        for p in game.players
+        if (p.active or game.hand.include_departed) and final_remainder(p, game.buy_in_unit) > 0
+    }
 
 
 def is_initiated(game: Game) -> bool:
@@ -258,9 +305,9 @@ def initiate_game(game: Game) -> Game:
             "This game has already been initiated.")
     active = [p.id for p in game.players if p.active]
     require(len(active) >= 2, "Add at least two active players before initiating the game.")
-    result = set_ante(game, CHIP)
+    result = game
     for pid in active:
-        result = buy_in(result, pid, BUY_IN_UNIT)
+        result = buy_in(result, pid, game.buy_in_unit)
     check_balance(result)
     return result
 
@@ -268,7 +315,7 @@ def initiate_game(game: Game) -> Game:
 def start_hand(game: Game, *, final: bool = False) -> Game:
     _between_hands(game)
     require(type(final) is bool, "Final flag must be boolean.")
-    result = replace(game, hand=Hand(final=final))
+    result = replace(game, hand=Hand(final=final, include_departed=final))
     require(len(_participants(result)) >= 2, "At least two eligible players are required.")
     check_balance(result)
     return result
@@ -296,7 +343,7 @@ def hand_view(game: Game) -> HandView:
     stacks = _participants(game)
     require(len(stacks) >= 2, "At least two eligible players are required.")
     amount(game.ante, positive=True)
-    contributions = {p: s % BUY_IN_UNIT if game.hand.final else min(s, game.ante)
+    contributions = {p: s % game.buy_in_unit if game.hand.final else min(s, game.ante)
                      for p, s in stacks.items()}
     remaining = {p: s - contributions[p] for p, s in stacks.items()}
     street = dict.fromkeys(stacks, 0)
@@ -377,23 +424,35 @@ def edit_action(game: Game, index: int, action: Action | None) -> Game:
 def check_balance(game: Game) -> None:
     """Raise GameError rather than relying on assert (which Python can disable)."""
     amount(game.ante, positive=True)
+    amount(game.buy_in_unit, positive=True)
     require(type(game.hands_played) is int and game.hands_played >= 0, "Invalid hand count.")
     require(len({p.id for p in game.players}) == len(game.players), "Duplicate player IDs.")
     for p in game.players:
         amount(p.balance)
-        amount(p.bought_in, BUY_IN_UNIT)
+        amount(p.bought_in, game.buy_in_unit)
         amount(p.cashed_out)
-        require(p.active or p.balance == 0, "Departed player has an unsettled balance.")
+        require(p.active or not (p.balance and p.cashed_out),
+                "Departed player has mixed legacy and retained balances.")
     view = hand_view(game) if game.hand is not None else None
     effective = {p.id: p.balance for p in game.players}
+    reserved = 0
     if view:
         effective.update(view.remaining)
-        for p, bet in view.contributions.items():
+        starting = _participants(game)
+        for pid, bet in view.contributions.items():
             amount(bet)
-            amount(view.remaining[p])
-            require(view.remaining[p] + bet == _player(game, p).balance, "Player balance mismatch.")
+            amount(view.remaining[pid])
+            require(view.remaining[pid] + bet == starting[pid], "Player balance mismatch.")
+            player = _player(game, pid)
+            if not player.active:
+                require(game.hand.final and game.hand.include_departed,
+                        "Invalid departed participant.")
+                if player.cashed_out:
+                    # Compatibility with old final-hand receipts only.
+                    require(view.remaining[pid] == 0, "Invalid legacy reserve.")
+                    reserved += bet
     total = sum(effective.values()) + (view.pot if view else 0)
-    expected = sum(p.bought_in - p.cashed_out for p in game.players)
+    expected = sum(p.bought_in - p.cashed_out for p in game.players) + reserved
     require(total == expected, f"Chip conservation failed: {total:,} != {expected:,}.")
 
 
@@ -422,7 +481,8 @@ def _split(chips: int, winners: tuple[str, ...], stacks: Mapping[str, int],
 
 def allocate_pots(contributions: Mapping[str, int], folded: Iterable[str],
                   ranks: Mapping[str, int], starting_stacks: Mapping[str, int],
-                  *, seed: int, final: bool = False) -> Settlement:
+                  *, seed: int, final: bool = False,
+                  buy_in_unit: int = BUY_IN_UNIT) -> Settlement:
     """Pure side-pot allocator. Missing ranks mean below any entered rank.
 
     For each contested pot with multiple eligible players at least one rank must
@@ -446,8 +506,9 @@ def allocate_pots(contributions: Mapping[str, int], folded: Iterable[str],
     refunds = dict.fromkeys(sorted(ids), 0)
     pots: list[Pot] = []
     if final:
+        amount(buy_in_unit, positive=True)
         require(not folded, "No folds in the final round.")
-        require(len(ids) >= 2 and all(contributions[p] == starting_stacks[p] % BUY_IN_UNIT
+        require(len(ids) >= 2 and all(contributions[p] == starting_stacks[p] % buy_in_unit
                                      and contributions[p] > 0 for p in ids),
                 "Final participants must contribute their nonzero remainders.")
         eligible = tuple(sorted(ids))
@@ -495,11 +556,20 @@ def settle_hand(game: Game, ranks: Mapping[str, int], *, seed: int) -> tuple[Gam
     require(game.hand.final or _street_closed(view.remaining, view.street_bets, view.folded),
             "Outstanding calls must be resolved before settling.")
     result = allocate_pots(view.contributions, view.folded, ranks, _participants(game),
-                           seed=seed, final=game.hand.final)
+                           seed=seed, final=game.hand.final, buy_in_unit=game.buy_in_unit)
     won, refunded = dict(result.winnings), dict(result.refunds)
-    players = tuple(replace(p, balance=view.remaining[p.id] + won[p.id] + refunded[p.id])
-                    if p.id in view.remaining else p for p in game.players)
-    after = replace(game, players=players, hand=None, hands_played=game.hands_played+1)
+    players = []
+    for p in game.players:
+        if p.id not in view.remaining:
+            players.append(p)
+            continue
+        payout = won[p.id] + refunded[p.id]
+        if not p.active and p.cashed_out:
+            # Preserve the accounting of legacy final-hand receipts.
+            players.append(replace(p, cashed_out=p.cashed_out - view.contributions[p.id] + payout))
+        else:
+            players.append(replace(p, balance=view.remaining[p.id] + payout))
+    after = replace(game, players=tuple(players), hand=None, hands_played=game.hands_played+1)
     check_balance(after)
     return after, Receipt(game, after, tuple(sorted(ranks.items())), seed, result)
 
@@ -515,7 +585,7 @@ def standings(game: Game) -> tuple[dict, ...]:
     """Current available chips and net result; pot commitments are not losses yet."""
     view = hand_view(game) if game.hand is not None else None
     return tuple({'id': p.id, 'name': p.name, 'active': p.active,
-                  'balance': view.remaining.get(p.id, p.balance) if view else p.balance,
+                  'balance': retained_stack(p) - (view.contributions.get(p.id, 0) if view else 0),
                   'committed': view.contributions.get(p.id, 0) if view else 0,
                   'bought_in': p.bought_in, 'cashed_out': p.cashed_out, 'net': p.net}
                  for p in game.players)

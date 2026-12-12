@@ -117,7 +117,29 @@
     <main class="mx-auto {% if tab == 'home' %}max-w-none{% else %}max-w-[1800px]{% endif %} px-4 pb-6 pt-2 lg:px-8">
         {% url 'change' session.pk tab as change_url %}
 
-        {% if tab != 'home' %}
+        {% if tab == 'settings' and not initiated %}
+            <h1 class="mb-4 text-2xl font-semibold text-gray-900">
+                New game setup
+            </h1>
+        {% elif tab == 'history' %}
+            <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <h1 class="text-xl font-medium text-gray-900">
+                    {{ session_display_name }} ({{ g.hands_played }} hand{{ g.hands_played|pluralize }} completed)
+                </h1>
+                <a
+                    href="{% url 'history_csv' session.pk %}"
+                    hx-boost="false"
+                    class="inline-flex items-center gap-2 rounded-full border border-[#43AEFF] bg-white px-4 py-2 text-sm font-medium text-[#43AEFF] transition-colors hover:bg-sky-50"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+                         stroke-width="1.5" stroke="currentColor" class="size-4 shrink-0" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                              d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M7.5 12l4.5 4.5m0 0 4.5-4.5M12 16.5V3" />
+                    </svg>
+                    Open CSV
+                </a>
+            </div>
+        {% elif tab != 'home' %}
             <h1 class="mb-5 text-xl font-medium text-gray-900">
                 {{ session_display_name }} ({{ g.hands_played }} hand{{ g.hands_played|pluralize }} completed)
             </h1>

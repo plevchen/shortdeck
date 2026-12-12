@@ -1,4 +1,7 @@
-<div class="grid items-start gap-y-5 xl:gap-x-16 2xl:gap-x-24 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+<div class="{% if initiated %}grid items-start gap-y-5 xl:gap-x-16 2xl:gap-x-24 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]{% else %}w-full max-w-2xl space-y-4{% endif %}">
+    {% if not initiated %}
+        {% include 'game/game_settings.html' %}
+    {% endif %}
     <section class="min-w-0 bg-white py-4">
         <h2 class="text-lg font-semibold text-gray-800">Players &amp; seating</h2>
 
@@ -13,14 +16,22 @@
             {% include 'game/hidden.html' %}
             <label class="min-w-0">
                 <input data-1p-ignore autocomplete="off" aria-label="Player name"
-                       class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full"
+                       id="new-player-name"
+                       class="min-w-0 rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-full {% if initiation_error %}border-red-500 ring-2 ring-red-500/20 focus:border-red-500 focus:ring-4 focus:ring-red-500/20{% else %}border-gray-300 focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15{% endif %}"
+                       {% if initiation_error %}aria-invalid="true" aria-describedby="initiation-error"{% endif %}
                        name="name" maxlength="40" placeholder="Player name" required
                        {% if g.hand %}disabled{% endif %}>
             </label>
-            <button name="op" value="add" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA]" {% if g.hand %}disabled{% endif %}>
+            <button name="op" value="add" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-[#43AEFF] bg-white text-[#43AEFF] hover:bg-sky-50" {% if g.hand %}disabled{% endif %}>
                 {% include 'game/icon.html' %} Add player
             </button>
         </form>
+
+        {% if initiation_error %}
+            <p id="initiation-error" role="alert" class="-mt-2 mb-4 text-sm text-red-600">
+                {{ initiation_error }}
+            </p>
+        {% endif %}
 
         <form method="post" action="{{ change_url }}" id="reorder-form" hidden>
             {% include 'game/hidden.html' %}
@@ -41,176 +52,211 @@
                                 </span>
                             {% endif %}
 
-                            <p class="min-w-0 break-words text-lg font-semibold text-gray-800">
-                                {{ r.name }}
-                                {% if not r.active %}<span class="ml-2 text-xs font-normal">Left</span>{% endif %}
-                            </p>
+                            <div data-player-rename-display>
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <p class="min-w-0 break-words text-lg font-semibold text-gray-800">
+                                        {{ r.name }}
+                                        {% if not r.active %}<span class="ml-2 text-xs font-normal">Left</span>{% endif %}
+                                    </p>
+                                    {% if not g.hand and not finished %}
+                                        <button type="button" data-player-rename-toggle
+                                                aria-controls="player-rename-{{ r.id }}"
+                                                class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+                                            {% include 'game/icon.html' with icon='edit' %} Rename
+                                        </button>
+                                    {% endif %}
+                                </div>
+                            </div>
 
                             {% if not g.hand and not finished %}
-                                <div class="flex min-w-0 flex-wrap items-start gap-x-10 gap-y-2">
-                                    <div class="flex flex-wrap items-start gap-2">
-                                        <details class="min-w-0">
-                                            <summary class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-gray-300 bg-white text-gray-700 hover:bg-gray-50 list-none [&::-webkit-details-marker]:hidden">
-                                                {% include 'game/icon.html' with icon='edit' %} Rename
-                                            </summary>
-                                            <form method="post" action="{{ change_url }}" class="mt-2 flex flex-wrap items-center gap-1">
+                                <div id="player-rename-{{ r.id }}" data-player-rename-editor hidden>
+                                    <form method="post" action="{{ change_url }}" class="flex flex-wrap items-center gap-2">
+                                        {% include 'game/hidden.html' %}
+                                        <input type="hidden" name="player" value="{{ r.id }}">
+                                        <input data-1p-ignore autocomplete="off"
+                                               class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 w-32"
+                                               name="name" value="{{ r.name }}" maxlength="40" required aria-label="New name">
+                                        <button type="submit" name="op" value="rename"
+                                                class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+                                            {% include 'game/icon.html' with icon='check' %} Save
+                                        </button>
+                                    </form>
+                                </div>
+                                <div class="flex min-w-0 flex-wrap items-center gap-x-10 gap-y-2">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        {% if not initiated %}
+                                            <form method="post" action="{{ change_url }}">
                                                 {% include 'game/hidden.html' %}
                                                 <input type="hidden" name="player" value="{{ r.id }}">
-                                                <input data-1p-ignore autocomplete="off"
-                                                       class="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed w-32"
-                                                       name="name" value="{{ r.name }}" maxlength="40" required aria-label="New name">
-                                                <button name="op" value="rename" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Save</button>
+                                                <button type="submit" name="op" value="remove_player"
+                                                        aria-label="Remove {{ r.name }}" title="Remove player"
+                                                        class="inline-flex cursor-pointer items-center justify-center rounded-full p-2 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-red-400 [&>svg]:size-5">
+                                                    {% include 'game/icon.html' with icon='trash' %}
+                                                </button>
                                             </form>
-                                        </details>
-
-                                        <form method="post" action="{{ change_url }}" {% if r.active %}hx-confirm="Cash out this player and mark them as left?"{% endif %}>
-                                            {% include 'game/hidden.html' %}
-                                            <input type="hidden" name="player" value="{{ r.id }}">
+                                        {% else %}
                                             {% if r.active %}
-                                                <button name="op" value="leave" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-gray-300 bg-white text-gray-600 hover:bg-gray-50">
+                                                <button type="button" data-player-leave-toggle
+                                                        aria-expanded="false"
+                                                        aria-controls="player-leave-confirmation-{{ r.id }}"
+                                                        class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-gray-300 bg-white text-gray-600 hover:bg-gray-50">
                                                     {% include 'game/icon.html' with icon='arrow-right-start-on-rectangle' %} Leave
                                                 </button>
                                             {% else %}
-                                                <button name="op" value="rejoin" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-sky-200 bg-sky-50 text-[#1669b2] hover:bg-sky-100">Rejoin</button>
+                                                <form method="post" action="{{ change_url }}">
+                                                    {% include 'game/hidden.html' %}
+                                                    <input type="hidden" name="player" value="{{ r.id }}">
+                                                    <button name="op" value="rejoin" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-sky-200 bg-sky-50 text-[#1669b2] hover:bg-sky-100">
+                                                        {% include 'game/icon.html' with icon='arrow-right-end-on-rectangle' %} Rejoin
+                                                    </button>
+                                                </form>
                                             {% endif %}
-                                        </form>
+                                        {% endif %}
                                     </div>
 
                                 </div>
                             {% endif %}
                         </div>
 
-                        <div class="ml-auto grid shrink-0 grid-cols-[repeat(3,minmax(5.5rem,auto))] gap-x-4 text-right">
-                            <div>
-                                <p class="text-xs text-gray-500">Stack</p>
-                                <p class="whitespace-nowrap text-lg font-semibold text-gray-800" data-chips>{{ r.balance }}</p>
+                        {% if initiated %}
+                            <div class="ml-auto grid shrink-0 grid-cols-[repeat(3,minmax(5.5rem,auto))] gap-x-4 text-right">
+                                <div>
+                                    <p class="text-xs text-gray-500">Stack</p>
+                                    <p class="whitespace-nowrap text-lg font-semibold text-gray-800" data-chips>{{ r.balance }}</p>
+                                </div>
+                                <div>
+                                    <p class="text-xs text-gray-500">Bought in</p>
+                                    <p class="whitespace-nowrap text-lg font-semibold text-gray-800" data-chips>{{ r.bought_in }}</p>
+                                </div>
+                                <div>
+                                    <p class="text-xs text-gray-500">Net</p>
+                                    <p class="whitespace-nowrap text-lg font-semibold {% if r.net > 0 %}text-emerald-700{% elif r.net < 0 %}text-rose-700{% endif %}" data-chips data-signed>{{ r.net }}</p>
+                                </div>
                             </div>
-                            <div>
-                                <p class="text-xs text-gray-500">Bought in</p>
-                                <p class="whitespace-nowrap text-lg font-semibold text-gray-800" data-chips>{{ r.bought_in }}</p>
-                            </div>
-                            <div>
-                                <p class="text-xs text-gray-500">Net</p>
-                                <p class="whitespace-nowrap text-lg font-semibold {% if r.net > 0 %}text-emerald-700{% elif r.net < 0 %}text-rose-700{% endif %}" data-chips data-signed>{{ r.net }}</p>
-                            </div>
-                        </div>
+                        {% endif %}
                     </div>
+                    {% if initiated and r.active and not g.hand and not finished %}
+                        <div id="player-leave-confirmation-{{ r.id }}"
+                             data-player-leave-panel hidden
+                             class="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                            <p class="font-semibold text-red-500">
+                                Are you sure you want player {{ r.name }} to leave the table?
+                            </p>
+                            <p class="mt-1 text-sm text-gray-600">
+                                The player's stack will be retained without further antes. Any remainder below the minimum buy-in will enter the final game.
+                            </p>
+                            <form method="post" action="{{ change_url }}" class="mt-3 flex items-center gap-3">
+                                {% include 'game/hidden.html' %}
+                                <input type="hidden" name="player" value="{{ r.id }}">
+                                <button type="button" data-player-leave-cancel
+                                        class="cursor-pointer rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                                    Cancel
+                                </button>
+                                <button type="submit" name="op" value="leave"
+                                        class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-red-400 px-5 py-2 text-sm font-medium text-white hover:bg-red-500">
+                                    {% include 'game/icon.html' with icon='arrow-right-start-on-rectangle' %} Leave
+                                </button>
+                            </form>
+                        </div>
+                    {% endif %}
                 </div>
             {% empty %}
-                <p class="rounded-lg bg-gray-50 p-5 text-sm text-gray-500">No players yet.</p>
+                {% if initiated %}
+                    <p class="rounded-lg bg-gray-50 p-5 text-sm text-gray-500">No players yet.</p>
+                {% endif %}
             {% endfor %}
         </div>
     </section>
 
-    <div class="min-w-0 space-y-5">
-        <section class="bg-white py-4">
-            <h2 class="text-lg font-semibold text-gray-800">Game settings</h2>
+    {% if not initiated %}
+        <form method="post" action="{{ change_url }}" class="flex justify-center pb-4">
+            {% include 'game/hidden.html' %}
+            <button type="submit" name="op" value="initiate"
+                    class="inline-flex w-full max-w-sm cursor-pointer items-center justify-center rounded-full bg-[#43AEFF] px-8 py-3 text-base font-medium text-white shadow-sm transition-colors hover:bg-[#319BEA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
+                Start game
+            </button>
+        </form>
+    {% else %}
+        <div class="min-w-0 space-y-5">
+            {% include 'game/game_settings.html' %}
 
-            {% if finished %}
-                <p class="mt-3 text-sm text-gray-500">Game completed. See Home for final results and payment instructions.</p>
-            {% elif not initiated %}
-                <p class="mt-3 text-sm text-gray-500">Starting stack: 5,000 per player. Initial ante: 100.</p>
-            {% else %}
-                <form method="post" action="{{ change_url }}" class="mt-4 flex flex-wrap items-center gap-3">
-                    {% include 'game/hidden.html' %}
-                    <label class="inline-flex items-center gap-3 text-sm font-medium">
-                        <span>Ante</span>
-                        <input data-1p-ignore autocomplete="off" class="w-20 min-w-0 supports-[field-sizing:content]:w-auto [field-sizing:content] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-center text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-[#43aeff] focus:ring-4 focus:ring-[#43aeff]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed"
-                               type="number" name="amount" min="100" step="100" value="{{ g.ante }}" required
-                               {% if g.hand %}disabled{% endif %}>
-                    </label>
-                    <button name="op" value="ante" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-gray-300 bg-white text-slate-600 hover:bg-gray-50" {% if g.hand %}disabled{% endif %}>
-                        {% include 'game/icon.html' with icon='arrow-path' %} Update
+            <section class="bg-white py-4">
+                <h2 class="text-lg font-semibold text-gray-800">Saved sessions</h2>
+                <div class="mt-2 space-y-1">
+                    {% for s in sessions %}
+                        <div data-session-delete-row>
+                            <div class="flex items-center gap-2 rounded-lg {% if s.pk == session.pk %}bg-gray-100 font-semibold text-gray-900{% else %}bg-gray-50 text-gray-600{% endif %}">
+                                <a href="{% url 'home' s.pk %}" hx-boost="false"
+                                   class="min-w-0 flex-1 px-3 py-2 text-sm">
+                                    {{ s.display_name }}
+                                </a>
+                                <button type="button" data-session-delete-toggle
+                                        aria-expanded="false" aria-controls="session-delete-confirmation-{{ s.pk }}"
+                                        aria-label="Delete {{ s.display_name }}" title="Delete session"
+                                        class="mr-1 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full p-2 text-gray-500 hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-red-400 [&>svg]:size-5">
+                                    {% include 'game/icon.html' with icon='trash' %}
+                                </button>
+                            </div>
+                            <div id="session-delete-confirmation-{{ s.pk }}" data-session-delete-panel hidden
+                                 class="my-2 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                                <p class="font-semibold text-red-600">
+                                    Are you sure you want to delete {{ s.display_name }}?
+                                </p>
+                                <p class="mt-1 text-sm text-gray-600">
+                                    All players, hands and results in this session will be permanently deleted.
+                                </p>
+                                <form method="post" action="{{ change_url }}" class="mt-3 flex items-center gap-3">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="version" value="{{ s.version }}">
+                                    <input type="hidden" name="delete_session_id" value="{{ s.pk }}">
+                                    <input type="hidden" name="confirm_delete" value="yes">
+                                    <button type="button" data-session-delete-cancel
+                                            class="cursor-pointer rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                                        Cancel
+                                    </button>
+                                    <button type="submit" name="op" value="delete_session"
+                                            class="cursor-pointer rounded-full bg-red-500 px-5 py-2 text-sm font-medium text-white hover:bg-red-600">
+                                        Delete
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <form id="session-create-form"
+                      method="post" action="{% url 'new_session' %}"
+                      hx-boost="false" hx-post="{% url 'new_session' %}"
+                      class="mt-4">
+                    {% csrf_token %}
+                    <button type="button" id="session-create-toggle"
+                            data-session-create-toggle aria-expanded="false"
+                            aria-controls="session-create-confirmation"
+                            class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-[#43AEFF] bg-white text-[#43AEFF] hover:bg-sky-50 w-fit px-6">
+                        Create new session
                     </button>
-                </form>
 
-            {% endif %}
-        </section>
-
-        <section class="bg-white py-4">
-            {% if not initiated %}
-                <form method="post" action="{{ change_url }}" hx-boost="false">
-                    {% include 'game/hidden.html' %}
-                    <button name="op" value="initiate" class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA] w-full" {% if not can_initiate %}disabled{% endif %}>Initiate game</button>
-                    <p class="mt-2 text-xs text-gray-500">Add at least two players. Each active player receives 5,000 chips automatically.</p>
-                </form>
-            {% endif %}
-
-            <h2 class="text-lg font-semibold text-gray-800 {% if not initiated %}mt-5{% endif %}">Saved sessions</h2>
-            <div class="mt-2 space-y-1">
-                {% for s in sessions %}
-                    <div data-session-delete-row>
-                        <div class="flex items-center gap-2 rounded-lg {% if s.pk == session.pk %}bg-gray-100 font-semibold text-gray-900{% else %}bg-gray-50 text-gray-600{% endif %}">
-                            <a href="{% url 'home' s.pk %}" hx-boost="false"
-                               class="min-w-0 flex-1 px-3 py-2 text-sm">
-                                {{ s.display_name }}
-                            </a>
-                            <button type="button" data-session-delete-toggle
-                                    aria-expanded="false" aria-controls="session-delete-confirmation-{{ s.pk }}"
-                                    aria-label="Delete {{ s.display_name }}" title="Delete session"
-                                    class="mr-1 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full p-2 text-gray-500 hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-red-400 [&>svg]:size-5">
-                                {% include 'game/icon.html' with icon='trash' %}
+                    <div id="session-create-confirmation" hidden
+                         class="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                        <p class="font-semibold text-gray-800">
+                            Are you sure you want to create a new session?
+                        </p>
+                        <p class="mt-1 text-sm text-gray-600">
+                            A new empty session will be created. The existing session will remain saved.
+                        </p>
+                        <div class="mt-3 flex items-center gap-3">
+                            <button type="button" data-session-create-cancel
+                                    class="cursor-pointer rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                                Cancel
+                            </button>
+                            <button type="submit" id="session-create-submit"
+                                    class="cursor-pointer rounded-full bg-[#43AEFF] px-5 py-2 text-sm font-medium text-white hover:bg-[#319BEA]">
+                                Create
                             </button>
                         </div>
-                        <div id="session-delete-confirmation-{{ s.pk }}" data-session-delete-panel hidden
-                             class="my-2 rounded-lg border border-gray-200 bg-gray-50 p-4">
-                            <p class="font-semibold text-red-600">
-                                Are you sure you want to delete {{ s.display_name }}?
-                            </p>
-                            <p class="mt-1 text-sm text-gray-600">
-                                All players, hands and results in this session will be permanently deleted.
-                            </p>
-                            <form method="post" action="{{ change_url }}" class="mt-3 flex items-center gap-3">
-                                {% csrf_token %}
-                                <input type="hidden" name="version" value="{{ s.version }}">
-                                <input type="hidden" name="delete_session_id" value="{{ s.pk }}">
-                                <input type="hidden" name="confirm_delete" value="yes">
-                                <button type="button" data-session-delete-cancel
-                                        class="cursor-pointer rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
-                                    Cancel
-                                </button>
-                                <button type="submit" name="op" value="delete_session"
-                                        class="cursor-pointer rounded-full bg-red-500 px-5 py-2 text-sm font-medium text-white hover:bg-red-600">
-                                    Delete
-                                </button>
-                            </form>
-                        </div>
                     </div>
-                {% endfor %}
-            </div>
-
-            <form id="session-create-form"
-                  method="post" action="{% url 'new_session' %}"
-                  hx-boost="false" hx-post="{% url 'new_session' %}"
-                  class="mt-4">
-                {% csrf_token %}
-                <button type="button" id="session-create-toggle"
-                        data-session-create-toggle aria-expanded="false"
-                        aria-controls="session-create-confirmation"
-                        class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 border-[#43AEFF] bg-white text-[#43AEFF] hover:bg-sky-50 w-fit px-6">
-                    Create new session
-                </button>
-
-                <div id="session-create-confirmation" hidden
-                     class="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
-                    <p class="font-semibold text-gray-800">
-                        Are you sure you want to create a new session?
-                    </p>
-                    <p class="mt-1 text-sm text-gray-600">
-                        A new empty session will be created. The existing session will remain saved.
-                    </p>
-                    <div class="mt-3 flex items-center gap-3">
-                        <button type="button" data-session-create-cancel
-                                class="cursor-pointer rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
-                            Cancel
-                        </button>
-                        <button type="submit" id="session-create-submit"
-                                class="cursor-pointer rounded-full bg-[#43AEFF] px-5 py-2 text-sm font-medium text-white hover:bg-[#319BEA]">
-                            Create
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </section>
-    </div>
+                </form>
+            </section>
+        </div>
+    {% endif %}
 </div>

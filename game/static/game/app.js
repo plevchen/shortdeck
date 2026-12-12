@@ -73,7 +73,8 @@
       });
     }
 
-    const maxAmount = Math.max(5000, ...bars.map(bar => bar.amount));
+    const buyInUnit = Number(plot.dataset.buyInUnit) || 5000;
+    const maxAmount = Math.max(buyInUnit, ...bars.map(bar => bar.amount));
     const measure = document.createElement('canvas').getContext('2d');
     function textWidth(text, size) {
       if (!measure) return String(text).length * size * .62;
@@ -143,7 +144,7 @@
         range: [0, maxAmount * (1 + Math.max(.15, (labelFontSize + 18) / Math.max(1, height - 90)))],
         tickmode: 'linear',
         tick0: 0,
-        dtick: 5000,
+        dtick: buyInUnit,
         tickformat: ',d',
         showgrid: false,
         minor: {showgrid: false},
@@ -594,6 +595,70 @@
       return;
     }
 
+    const handCancelToggle = event.target.closest('[data-hand-cancel-toggle]');
+    const handCancelDismiss = event.target.closest('[data-hand-cancel-dismiss]');
+    if (handCancelToggle || handCancelDismiss) {
+      const panel = document.getElementById('hand-cancel-confirmation');
+      const toggle = document.getElementById('hand-cancel-toggle');
+      if (!panel || !toggle) return;
+
+      const open = !handCancelDismiss && panel.hidden;
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+
+      if (open) {
+        panel.querySelector('[data-hand-cancel-dismiss]')?.focus({preventScroll: true});
+      } else {
+        toggle.focus({preventScroll: true});
+      }
+      return;
+    }
+
+    const handReopenToggle = event.target.closest('[data-hand-reopen-toggle]');
+    const handReopenDismiss = event.target.closest('[data-hand-reopen-dismiss]');
+    if (handReopenToggle || handReopenDismiss) {
+      const panel = document.getElementById('hand-reopen-confirmation');
+      const toggle = document.getElementById('hand-reopen-toggle');
+      if (!panel || !toggle) return;
+
+      const open = !handReopenDismiss && panel.hidden;
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+
+      if (open) {
+        panel.querySelector('[data-hand-reopen-dismiss]')?.focus({preventScroll: true});
+      } else {
+        toggle.focus({preventScroll: true});
+      }
+      return;
+    }
+
+    const leaveToggle = event.target.closest('[data-player-leave-toggle]');
+    const leaveCancel = event.target.closest('[data-player-leave-cancel]');
+    if (leaveToggle || leaveCancel) {
+      const row = (leaveToggle || leaveCancel).closest('[data-player-id]');
+      const panel = row?.querySelector('[data-player-leave-panel]');
+      const toggle = row?.querySelector('[data-player-leave-toggle]');
+      if (!panel || !toggle) return;
+
+      const open = !leaveCancel && panel.hidden;
+      document.querySelectorAll('[data-player-leave-panel]').forEach(other => {
+        other.hidden = true;
+        other.closest('[data-player-id]')
+          ?.querySelector('[data-player-leave-toggle]')
+          ?.setAttribute('aria-expanded', 'false');
+      });
+
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      if (open) {
+        panel.querySelector('[data-player-leave-cancel]')?.focus({preventScroll: true});
+      } else {
+        toggle.focus({preventScroll: true});
+      }
+      return;
+    }
+
     const deleteToggle = event.target.closest('[data-session-delete-toggle]');
     const deleteCancel = event.target.closest('[data-session-delete-cancel]');
     if (deleteToggle || deleteCancel) {
@@ -645,6 +710,70 @@
       chartMode = event.target.value;
       renderChart();
     }
+  });
+
+  // Inline player renaming; delegated events survive HTMX workspace swaps.
+  document.addEventListener('click', event => {
+    const toggle = event.target.closest('[data-player-rename-toggle]');
+    if (!toggle) return;
+    const row = toggle.closest('[data-player-id]');
+    const display = row?.querySelector('[data-player-rename-display]');
+    const editor = row?.querySelector('[data-player-rename-editor]');
+    if (!display || !editor) return;
+
+    display.hidden = true;
+    editor.hidden = false;
+    const field = editor.querySelector('input[name="name"]');
+    field?.focus({preventScroll: true});
+    field?.select();
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const editor = event.target.closest('[data-player-rename-editor]');
+    if (!editor || editor.hidden) return;
+    const row = editor.closest('[data-player-id]');
+    const display = row?.querySelector('[data-player-rename-display]');
+    if (!display) return;
+    event.preventDefault();
+    editor.querySelector('form').reset();
+    editor.hidden = true;
+    display.hidden = false;
+    display.querySelector('[data-player-rename-toggle]')?.focus({preventScroll: true});
+  });
+
+  // Inline game-setting editing; delegated events survive HTMX workspace swaps.
+  document.addEventListener('click', event => {
+    const toggle = event.target.closest('[data-setting-toggle]');
+    if (!toggle || toggle.disabled) return;
+    const row = toggle.closest('[data-setting-edit]');
+    const display = row?.querySelector('[data-setting-display]');
+    const editor = row?.querySelector('[data-setting-editor]');
+    if (!display || !editor) return;
+
+    toggle.setAttribute('aria-expanded', 'true');
+    display.hidden = true;
+    editor.hidden = false;
+    const field = editor.querySelector('input[name="amount"]');
+    field?.focus({preventScroll: true});
+    field?.select();
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const editor = event.target.closest('[data-setting-editor]');
+    if (!editor || editor.hidden) return;
+    const row = editor.closest('[data-setting-edit]');
+    const display = row?.querySelector('[data-setting-display]');
+    if (!display) return;
+
+    event.preventDefault();
+    editor.querySelector('form').reset();
+    editor.hidden = true;
+    display.hidden = false;
+    const toggle = display.querySelector('[data-setting-toggle]');
+    toggle?.setAttribute('aria-expanded', 'false');
+    toggle?.focus({preventScroll: true});
   });
 
   document.addEventListener('DOMContentLoaded', init);

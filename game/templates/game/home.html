@@ -24,9 +24,12 @@
 </form>
 {% endif %}
 {% if can_undo %}
-<form method="post" action="{{ change_url }}" hx-confirm="Reopen the last completed hand?">{% include 'game/hidden.html' %}
-<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="undo_hand">{% include 'game/icon.html' with icon='undo' %} Reopen hand</button>
-</form>
+<button type="button" id="hand-reopen-toggle"
+        data-hand-reopen-toggle aria-expanded="false" aria-controls="hand-reopen-confirmation"
+        class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium whitespace-nowrap text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
+    {% include 'game/icon.html' with icon='undo' %}
+    Reopen hand
+</button>
 {% endif %}
 {% else %}
 {% if not g.hand.final and h.street < 3 %}
@@ -38,14 +41,69 @@
 </button>
 </form>
 {% endif %}
-<form method="post" action="{{ change_url }}" hx-confirm="Cancel this hand and return every bet?">{% include 'game/hidden.html' %}
-<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-600 hover:bg-gray-50" name="op" value="cancel">
+<button type="button" id="hand-cancel-toggle"
+        data-hand-cancel-toggle aria-expanded="false" aria-controls="hand-cancel-confirmation"
+        class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium whitespace-nowrap text-gray-600 transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
     {% include 'game/icon.html' with icon='arrow-uturn-left' %}
     Cancel hand
 </button>
-</form>
 {% endif %}
 </div></div>
+
+{% if g.hand %}
+    <div id="hand-cancel-confirmation" hidden
+         class="mx-4 mb-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
+        <p class="font-semibold text-red-500">
+            Are you sure you want to cancel this hand?
+        </p>
+        <p class="mt-1 text-sm text-gray-600">
+            All bets and antes will be returned. This hand will not be recorded.
+        </p>
+        <form method="post" action="{{ change_url }}" class="mt-3 flex flex-wrap items-center gap-3">
+            {% include 'game/hidden.html' %}
+            <button type="button" data-hand-cancel-dismiss
+                    class="cursor-pointer rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                Keep hand
+            </button>
+            <button type="submit" name="op" value="cancel"
+                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-red-400 px-5 py-2 text-sm font-medium text-white hover:bg-red-500">
+                {% include 'game/icon.html' with icon='arrow-uturn-left' %}
+                Cancel hand
+            </button>
+        </form>
+    </div>
+{% endif %}
+{% if not g.hand and can_undo %}
+    <div id="hand-reopen-confirmation" hidden
+         class="mx-4 mb-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
+        <p class="font-semibold text-red-500">
+            {% if finished %}
+                Are you sure you want to reopen the final hand?
+            {% else %}
+                Are you sure you want to reopen the last completed hand?
+            {% endif %}
+        </p>
+        <p class="mt-1 text-sm text-gray-600">
+            {% if finished %}
+                The final settlement will be undone. Net results and suggested transfers will be recalculated when the hand is settled again.
+            {% else %}
+                The last settlement will be undone so you can correct the hand and settle it again.
+            {% endif %}
+        </p>
+        <form method="post" action="{{ change_url }}" class="mt-3 flex flex-wrap items-center gap-3">
+            {% include 'game/hidden.html' %}
+            <button type="button" data-hand-reopen-dismiss
+                    class="cursor-pointer rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                Cancel
+            </button>
+            <button type="submit" name="op" value="undo_hand"
+                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-red-400 px-5 py-2 text-sm font-medium text-white hover:bg-red-500">
+                {% include 'game/icon.html' with icon='undo' %}
+                Reopen hand
+            </button>
+        </form>
+    </div>
+{% endif %}
 {% if finished %}
     <div class="flex flex-1 flex-col overflow-x-auto">
         <table id="final-results" class="w-full flex-1 table-fixed text-center">
@@ -114,7 +172,7 @@
             </thead>
             <tbody class="divide-y divide-gray-300">
                 {% for r in rows %}
-                    <tr class="{% if not r.active %}text-gray-400{% endif %}">
+                    <tr class="{% if not r.active and not r.participating %}text-gray-400{% endif %}">
                         {% include 'game/player_row.html' %}
                     </tr>
                 {% endfor %}
@@ -193,7 +251,7 @@
         </label>
     </fieldset>
     <div id="progress-chart-space" class="relative mt-2 min-h-[360px] w-full flex-1">
-        <div id="progress-chart" class="absolute inset-0" aria-label="Player chip progression chart"></div>
+        <div id="progress-chart" data-buy-in-unit="{{ g.buy_in_unit }}" class="absolute inset-0" aria-label="Player chip progression chart"></div>
     </div>
     {{ chart|json_script:'chart-data' }}
 </section>
