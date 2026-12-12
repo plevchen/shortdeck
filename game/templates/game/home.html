@@ -2,7 +2,9 @@
 <section id="table-panel" class="flex min-w-0 flex-col bg-white">
 <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
     <h2 class="text-2xl font-semibold text-gray-800">
-        {% if g.hand %}
+        {% if finished %}
+            Final results
+        {% elif g.hand %}
             Hand {{ g.hands_played|add:1 }}: {% if g.hand.final %}Final game{% else %}{{ street_name }}{% endif %}
         {% else %}
             Between hands
@@ -10,6 +12,7 @@
     </h2>
 <div class="flex flex-wrap gap-2">
 {% if not g.hand %}
+{% if not finished %}
 <form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}
 <button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA]" name="op" value="start" {% if not can_start %}disabled{% endif %}>Start hand</button>
 </form>
@@ -19,6 +22,7 @@
     Final game
 </button>
 </form>
+{% endif %}
 {% if can_undo %}
 <form method="post" action="{{ change_url }}" hx-confirm="Reopen the last completed hand?">{% include 'game/hidden.html' %}
 <button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="undo_hand">{% include 'game/icon.html' with icon='undo' %} Reopen hand</button>
@@ -39,9 +43,51 @@
     {% include 'game/icon.html' with icon='arrow-uturn-left' %}
     Cancel hand
 </button>
+</form>
 {% endif %}
 </div></div>
-{% if not initiated %}<div class="p-10 text-center text-gray-500">Add at least two players and initiate the game in <a href="{% url 'settings' session.pk %}" hx-boost="false" class="font-medium text-[#1669b2] hover:underline">Settings</a>.</div>{% else %}
+{% if finished %}
+    <div class="flex flex-1 flex-col overflow-x-auto">
+        <table id="final-results" class="w-full flex-1 table-fixed text-center">
+            <colgroup>
+                <col class="w-[22%]">
+                <col class="w-[30%]">
+                <col class="w-[48%]">
+            </colgroup>
+            <thead class="text-base uppercase tracking-wide text-slate-500 2xl:text-lg">
+                <tr>
+                    <th class="px-3 py-3">Player</th>
+                    <th class="px-3 py-3">Net</th>
+                    <th class="px-3 py-3">Transfers</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-300">
+                {% for r in rows %}
+                    <tr>
+                        <td class="px-3 py-4 text-3xl font-semibold text-gray-900 2xl:text-4xl">
+                            {{ r.name }}
+                        </td>
+                        <td class="whitespace-nowrap px-3 py-4 text-3xl font-semibold 2xl:text-4xl {% if r.net > 0 %}text-emerald-700{% elif r.net < 0 %}text-rose-700{% else %}text-gray-700{% endif %}" data-chips data-signed>{{ r.net }}</td>
+                        <td class="px-3 py-4 text-xl font-medium text-gray-800 2xl:text-2xl">
+                            {% for payment in r.payments %}
+                                <div class="flex flex-wrap items-baseline justify-center gap-x-2 py-0.5 text-rose-700">
+                                    <span class="break-words">To {{ payment.name }}:</span>
+                                    <span class="whitespace-nowrap" data-chips>{{ payment.amount }}</span>
+                                </div>
+                            {% endfor %}
+                            {% for payment in r.incoming_payments %}
+                                <div class="flex flex-wrap items-baseline justify-center gap-x-2 py-0.5 text-emerald-700">
+                                    <span class="break-words">From {{ payment.name }}:</span>
+                                    <span class="whitespace-nowrap" data-chips>{{ payment.amount }}</span>
+                                </div>
+                            {% endfor %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% elif not initiated %}<div class="p-10 text-center text-gray-500">Add at least two players and initiate the game in <a href="{% url 'settings' session.pk %}" hx-boost="false" class="font-medium text-[#1669b2] hover:underline">Settings</a>.</div>{% else %}
     <div class="flex flex-1 flex-col overflow-x-auto">
         <table class="w-full min-w-[760px] flex-1 table-fixed text-center">
             <colgroup>
@@ -116,7 +162,7 @@
                 autocomplete="off"
                 checked
             >
-            Net result
+            Net results
         </label>
         <label class="inline-flex cursor-pointer items-center gap-2">
             <input
@@ -127,7 +173,7 @@
                 data-1p-ignore
                 autocomplete="off"
             >
-            Buy-in
+            Buy-ins
         </label>
     </fieldset>
     <div id="progress-chart-space" class="relative mt-2 min-h-[360px] w-full flex-1">

@@ -8,6 +8,7 @@
             </p>
         {% endif %}
 
+        {% if not finished %}
         <form method="post" action="{{ change_url }}" class="my-4 grid items-end gap-2 sm:grid-cols-[1fr_auto]">
             {% include 'game/hidden.html' %}
             <label class="min-w-0">
@@ -27,12 +28,14 @@
             <input type="hidden" name="order" value="">
         </form>
 
-        <div id="player-list" data-sortable="{% if g.hand %}false{% else %}true{% endif %}" class="space-y-2">
+        {% endif %}
+
+        <div id="player-list" data-sortable="{% if g.hand or finished %}false{% else %}true{% endif %}" class="space-y-2">
             {% for r in rows %}
                 <div data-player-id="{{ r.id }}" class="rounded-lg border border-gray-200 p-4 {% if not r.active %}bg-gray-50 text-gray-400{% endif %}">
                     <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
                         <div class="flex min-w-0 flex-[1_1_auto] flex-wrap items-center gap-3">
-                            {% if not g.hand %}
+                            {% if not g.hand and not finished %}
                                 <span class="drag-handle cursor-grab touch-none text-gray-400 active:cursor-grabbing" title="Drag to reorder">
                                     {% include 'game/icon.html' with icon='drag' %}
                                 </span>
@@ -43,7 +46,7 @@
                                 {% if not r.active %}<span class="ml-2 text-xs font-normal">Left</span>{% endif %}
                             </p>
 
-                            {% if not g.hand %}
+                            {% if not g.hand and not finished %}
                                 <div class="flex min-w-0 flex-wrap items-start gap-x-10 gap-y-2">
                                     <div class="flex flex-wrap items-start gap-2">
                                         <details class="min-w-0">
@@ -114,7 +117,7 @@
                         </div>
                     </div>
 
-                    {% if not g.hand and not r.can_buy and r.active and initiated and r.balance == 0 %}
+                    {% if not finished and not g.hand and not r.can_buy and r.active and initiated and r.balance == 0 %}
                         <p class="mt-3 text-xs text-gray-500">No eligible buy-in available</p>
                     {% endif %}
                 </div>
@@ -128,7 +131,9 @@
         <section class="bg-white py-4">
             <h2 class="text-lg font-semibold text-gray-800">Game settings</h2>
 
-            {% if not initiated %}
+            {% if finished %}
+                <p class="mt-3 text-sm text-gray-500">Game completed. See Home for final results and payment instructions.</p>
+            {% elif not initiated %}
                 <p class="mt-3 text-sm text-gray-500">Starting stack: 5,000 per player. Initial ante: 100.</p>
             {% else %}
                 <form method="post" action="{{ change_url }}" class="mt-4 flex flex-wrap items-center gap-3">
@@ -147,7 +152,7 @@
                 <div class="mt-5 border-t border-gray-200 pt-4">
                     <h3 class="font-semibold">Final game</h3>
                     <p class="mt-1 text-sm text-gray-500">Each eligible player contributes their remaining chips modulo 5,000. The best hand wins the whole pot; equal ranks split. Start from Home or below.</p>
-                    {% if not g.hand %}
+                    {% if not g.hand and not finished %}
                         <div class="mt-3 space-y-1">
                             {% for r in rows %}
                                 {% if r.active and r.residual %}

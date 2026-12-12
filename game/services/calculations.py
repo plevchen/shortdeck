@@ -513,3 +513,37 @@ def standings(game: Game) -> tuple[dict, ...]:
                   'committed': view.contributions.get(p.id, 0) if view else 0,
                   'bought_in': p.bought_in, 'cashed_out': p.cashed_out, 'net': p.net}
                  for p in game.players)
+
+
+def settlement_payments(game: Game) -> dict[str, tuple[tuple[str, int], ...]]:
+    """Suggest transfers from net losers to net winners; never mutate balances.
+
+    Process largest original debts first. For each debt, choose the creditor
+    with the largest remaining claim, then repeat until the debt is covered.
+    This minimizes the number of recipients for that debtor given the claims
+    still available, with priority going to the largest losers. It does not
+    promise a globally minimum number of transfers. Ties use seating order.
+    """
+    _between_hands(game)
+    check_balance(game)
+    require(sum(p.net for p in game.players) == 0, "Net results do not balance.")
+    seat = {p.id: i for i, p in enumerate(game.players)}
+    creditors = {p.id: p.net for p in game.players if p.net > 0}
+    debtors = sorted((p for p in game.players if p.net < 0),
+                     key=lambda p: (p.net, seat[p.id]))
+    payments = {p.id: () for p in game.players}
+    for debtor in debtors:
+        remaining = -debtor.net
+        transfers = []
+        while remaining:
+            require(bool(creditors), "Unmatched settlement debt.")
+            recipient = min(creditors, key=lambda pid: (-creditors[pid], seat[pid]))
+            chips = min(remaining, creditors[recipient])
+            transfers.append((recipient, chips))
+            remaining -= chips
+            creditors[recipient] -= chips
+            if creditors[recipient] == 0:
+                del creditors[recipient]
+        payments[debtor.id] = tuple(transfers)
+    require(not creditors, "Unmatched settlement credit.")
+    return payments

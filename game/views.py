@@ -30,11 +30,31 @@ def new_session(request):
     return redirect('settings', pk=session.pk)
 
 
+def session_finished(game, receipt):
+    """Recognize a settled final hand, including existing saved sessions."""
+    return bool(game.hand is None and receipt and receipt.before.hand
+                and receipt.before.hand.final
+                and game.hands_played == receipt.after.hands_played)
+
+
 def context(session, tab, error='', notice=''):
     g = decode_game(session.state)
     h = c.hand_view(g) if g.hand else None
     initiated = c.is_initiated(g)
     rows = list(c.standings(g))
+    receipt = decode_receipt(session.last_receipt) if session.last_receipt else None
+    finished = session_finished(g, receipt)
+    names = {p.id: p.name for p in g.players}
+    payments = c.settlement_payments(g) if finished else {}
+    incoming = {p.id: [] for p in g.players}
+    for payer_id, transfers in payments.items():
+        for recipient_id, chips in transfers:
+            incoming[recipient_id].append({'name': names[payer_id], 'amount': chips})
+    for r in rows:
+        r['payments'] = [{'name': names[pid], 'amount': chips}
+                         for pid, chips in payments.get(r['id'], ())]
+        r['incoming_payments'] = sorted(incoming[r['id']],
+                                        key=lambda payment: -payment['amount'])
     # Derive UI state from the replayable action log, never from browser state.
     last_actions = {}
     street_actions = {}
@@ -57,9 +77,9 @@ def context(session, tab, error='', notice=''):
         r['max_raise'] = h.max_raise_to(pid) if r['live'] else 0
         r['suggested_raise'] = (h.current_bet + c.CHIP) if h else 0
         r['street_bet'] = h.street_bets.get(pid, 0) if h else 0
-        r['limit'] = c.buy_in_limit(g, pid) if not h and r['active'] else 0
+        r['limit'] = c.buy_in_limit(g, pid) if not finished and not h and r['active'] else 0
         r['unlimited'] = r['limit'] is None
-        r['can_buy'] = initiated and r['active'] and not h and (r['unlimited'] or r['limit'] >= c.BUY_IN_UNIT)
+        r['can_buy'] = not finished and initiated and r['active'] and not h and (r['unlimited'] or r['limit'] >= c.BUY_IN_UNIT)
         r['residual'] = r['balance'] % c.BUY_IN_UNIT
         r['action_status'] = ''
         r['edit_action'] = None
@@ -80,19 +100,17 @@ def context(session, tab, error='', notice=''):
                 index, action = latest
                 r['edit_action'] = {'index': index, 'kind': action.kind, 'value': action.value}
             r['show_actions'] = r['can_act'] and not r['action_status']
-    names = {p.id: p.name for p in g.players}
     actions = [{'index': i, 'action': a, 'name': names.get(a.player, 'Table')} for i, a in enumerate(g.hand.actions)] if g.hand else []
-    receipt = decode_receipt(session.last_receipt) if session.last_receipt else None
     pots = [{'kind': p.kind, 'amount': p.amount, 'awards': [(names.get(pid, pid), v) for pid, v in p.awards]} for p in receipt.settlement.pots] if receipt else []
     return {'session': session, 'tab': tab, 'g': g, 'h': h, 'rows': rows, 'actions': actions,
             'street_name': ['Preflop', 'Flop', 'Turn', 'River'][h.street] if h else '',
             'pot': h.pot if h else 0, 'current_bet': h.current_bet if h else 0,
             'total': sum(p.balance for p in g.players), 'pots': pots,
             'can_undo': bool(receipt and g == receipt.after),
-            'initiated': initiated,
+            'initiated': initiated, 'finished': finished,
             'can_initiate': not initiated and not h and sum(p.active for p in g.players) >= 2,
-            'can_start': initiated and sum(p.active and p.balance > 0 for p in g.players) >= 2,
-            'can_final': initiated and sum(p.active and p.balance % c.BUY_IN_UNIT != 0 for p in g.players) >= 2,
+            'can_start': not finished and initiated and sum(p.active and p.balance > 0 for p in g.players) >= 2,
+            'can_final': not finished and initiated and sum(p.active and p.balance % c.BUY_IN_UNIT != 0 for p in g.players) >= 2,
             'chart': chart_data(session.history, g), 'sessions': Session.objects.order_by('-pk'),
             'error': error, 'notice': notice, 'kinds': ['fold', 'check', 'call', 'raise_to', 'all_in', 'next_street']}
 
@@ -143,6 +161,9 @@ def change(request, pk, tab):
     pid = d.get('player', '')
     try:
         c.require(integer(d, 'version') == session.version, 'The game changed. Review the refreshed screen and try again.')
+        if session_finished(g, decode_receipt(receipt) if receipt else None):
+            c.require(op in ('undo_hand', 'session_name', 'delete_session'),
+                      'Game completed. Reopen the final hand to make corrections or create a new session.')
         if op == 'delete_session':
             c.require(tab == 'settings', 'Delete sessions from Settings.')
             c.require(d.get('confirm_delete') == 'yes', 'Confirm session deletion first.')

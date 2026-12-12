@@ -42,7 +42,7 @@
                 Home
             </a>
 
-            {% if tab == 'home' %}
+            {% if tab == 'home' and not finished %}
                 <div class="col-span-2 row-start-2 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 md:col-span-1 md:col-start-2 md:row-start-1 xl:gap-x-16">
                     <div class="flex items-baseline gap-3 whitespace-nowrap">
                         <span class="text-base font-medium text-gray-500 2xl:text-lg">

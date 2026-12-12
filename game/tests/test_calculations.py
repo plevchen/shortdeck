@@ -369,3 +369,74 @@ class InitiationTests(unittest.TestCase):
         self.assertTrue(is_initiated(g))
         with self.assertRaises(GameError):
             initiate_game(g)
+
+
+class FinalPaymentsTests(unittest.TestCase):
+    @staticmethod
+    def game_from_nets(nets, departed=()):
+        players = []
+        for pid, net in nets.items():
+            bought = max(5000, ((max(0, -net) + 4999) // 5000) * 5000)
+            balance = bought + net
+            players.append(Player(pid, pid, balance=0 if pid in departed else balance,
+                                  bought_in=bought, cashed_out=balance if pid in departed else 0,
+                                  active=pid not in departed))
+        return Game(players=tuple(players))
+
+    def test_largest_loser_pays_one_winner_when_possible(self):
+        from game.services.calculations import settlement_payments
+        g = self.game_from_nets({'A': -7300, 'B': 4100, 'C': 12500,
+                                 'D': -6000, 'E': -3300}, departed=('C',))
+        self.assertEqual(settlement_payments(g), {
+            'A': (('C', 7300),), 'B': (), 'C': (),
+            'D': (('C', 5200), ('B', 800)), 'E': (('B', 3300),),
+        })
+
+    def test_split_when_largest_credit_is_too_small(self):
+        from game.services.calculations import settlement_payments
+        g = self.game_from_nets({'A': -7300, 'B': 4100, 'C': 1000,
+                                 'D': 5500, 'E': -3300})
+        self.assertEqual(settlement_payments(g)['A'], (('D', 5500), ('B', 1800)))
+        self.assertEqual(settlement_payments(g)['E'], (('B', 2300), ('C', 1000)))
+
+    def test_resort_remaining_credits_and_ties(self):
+        from game.services.calculations import settlement_payments
+        g = self.game_from_nets({'A': -6000, 'B': -5000, 'C': -4000,
+                                 'D': 9000, 'E': 6000, 'F': 0})
+        self.assertEqual(settlement_payments(g), {
+            'A': (('D', 6000),), 'B': (('E', 5000),),
+            'C': (('D', 3000), ('E', 1000)), 'D': (), 'E': (), 'F': (),
+        })
+        g = self.game_from_nets({'A': -5000, 'B': -5000, 'C': 5000, 'D': 5000})
+        self.assertEqual(settlement_payments(g)['A'], (('C', 5000),))
+        self.assertEqual(settlement_payments(g)['B'], (('D', 5000),))
+
+    def test_zero_and_invalid_open_hand(self):
+        from game.services.calculations import settlement_payments
+        g = self.game_from_nets({'A': 0, 'B': 0})
+        self.assertEqual(settlement_payments(g), {'A': (), 'B': ()})
+        with self.assertRaises(GameError):
+            settlement_payments(start_hand(g))
+        with self.assertRaises(GameError):
+            settlement_payments(self.game_from_nets({'A': -100, 'B': 200}))
+
+    def test_randomized_payment_conservation(self):
+        from game.services.calculations import settlement_payments
+        rng = random.Random(4832)
+        for _ in range(1000):
+            n = rng.randrange(2, 20)
+            nets = {str(i): rng.randrange(-100, 101) * 100 for i in range(n - 1)}
+            nets[str(n - 1)] = -sum(nets.values())
+            g = self.game_from_nets(nets)
+            payments = settlement_payments(g)
+            received = dict.fromkeys(nets, 0)
+            for pid, outgoing in payments.items():
+                self.assertEqual(sum(v for _, v in outgoing), max(0, -nets[pid]))
+                self.assertEqual(len(outgoing), len({q for q, _ in outgoing}))
+                for q, v in outgoing:
+                    self.assertGreater(nets[q], 0)
+                    self.assertGreater(v, 0)
+                    self.assertEqual(v % 100, 0)
+                    received[q] += v
+            self.assertEqual(received, {pid: max(0, net) for pid, net in nets.items()})
+            self.assertEqual(payments, settlement_payments(g))
