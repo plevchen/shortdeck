@@ -5,13 +5,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>Sign in · PokerChips</title>
+    <title>Sign in</title>
     <script src="{% static 'game/tailwind.js' %}"></script>
 </head>
 <body class="min-h-full bg-white text-gray-700 antialiased scheme-light">
     <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
-        <h1 class="text-center text-3xl font-semibold text-gray-900">PokerChips</h1>
-        <p class="mt-2 text-center text-sm text-gray-500">Sign in to your account</p>
+        <h1 class="text-center text-3xl font-semibold text-gray-900">ShortDeck</h1>
         <form method="post" action="{% url 'login' %}" class="mt-8 space-y-4">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ next }}">
