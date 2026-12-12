@@ -9,6 +9,7 @@ from typing import Mapping, Iterable
 
 CHIP = 100
 BUY_IN_UNIT = 5_000
+DEFAULT_CONVERSION_RATE = 10
 
 
 class GameError(ValueError):
@@ -69,6 +70,7 @@ class Game:
     hands_played: int = 0
     hand: Hand | None = None
     buy_in_unit: int = BUY_IN_UNIT
+    conversion_rate: int = DEFAULT_CONVERSION_RATE  # chips per settlement unit
 
 
 @dataclass(frozen=True)
@@ -198,6 +200,18 @@ def set_buy_in_unit(game: Game, chips: int) -> Game:
             "Minimum buy-in can only be changed before initiating the game.")
     amount(chips, positive=True)
     result = replace(game, buy_in_unit=chips)
+    check_balance(result)
+    return result
+
+
+def set_conversion_rate(game: Game, rate: int) -> Game:
+    """Set the payout denomination before the session is funded."""
+    _between_hands(game)
+    require(not is_initiated(game) and game.hands_played == 0,
+            "Conversion rate can only be changed before initiating the game.")
+    require(type(rate) is int and rate > 0,
+            "Conversion rate must be a positive whole number.")
+    result = replace(game, conversion_rate=rate)
     check_balance(result)
     return result
 
@@ -425,6 +439,8 @@ def check_balance(game: Game) -> None:
     """Raise GameError rather than relying on assert (which Python can disable)."""
     amount(game.ante, positive=True)
     amount(game.buy_in_unit, positive=True)
+    require(type(game.conversion_rate) is int and game.conversion_rate > 0,
+            "Conversion rate must be a positive whole number.")
     require(type(game.hands_played) is int and game.hands_played >= 0, "Invalid hand count.")
     require(len({p.id for p in game.players}) == len(game.players), "Duplicate player IDs.")
     for p in game.players:
@@ -623,3 +639,35 @@ def settlement_payments(game: Game) -> dict[str, tuple[tuple[str, int], ...]]:
         payments[debtor.id] = tuple(transfers)
     require(not creditors, "Unmatched settlement credit.")
     return payments
+
+
+def converted_settlement(game: Game, payments=None):
+    """Convert suggested transfers to hundredths of a settlement unit.
+
+    Round each transfer half up. Derive net amounts from those same rounded
+    transfers so the displayed amounts owed and received always reconcile.
+    """
+    rate = game.conversion_rate
+    require(type(rate) is int and rate > 0,
+            "Conversion rate must be a positive whole number.")
+    if payments is None:
+        payments = settlement_payments(game)
+    net = dict.fromkeys((p.id for p in game.players), 0)
+    converted = {}
+    for payer, transfers in payments.items():
+        entries = []
+        for recipient, chips in transfers:
+            cents = (200 * chips + rate) // (2 * rate)
+            if cents:
+                entries.append((recipient, cents))
+                net[payer] -= cents
+                net[recipient] += cents
+        converted[payer] = tuple(entries)
+    return net, converted
+
+
+def format_settlement_amount(cents: int, *, signed: bool = False) -> str:
+    """Format integer hundredths without floating-point arithmetic."""
+    whole, fraction = divmod(abs(cents), 100)
+    prefix = '-' if cents < 0 else '+' if signed and cents > 0 else ''
+    return f'{prefix}{whole:,}' + (f'.{fraction:02d}' if fraction else '')

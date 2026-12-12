@@ -125,18 +125,18 @@
                         <td class="px-3 py-4 text-3xl font-semibold text-gray-900 2xl:text-4xl">
                             {{ r.name }}
                         </td>
-                        <td class="whitespace-nowrap px-3 py-4 text-3xl font-semibold 2xl:text-4xl {% if r.net > 0 %}text-emerald-700{% elif r.net < 0 %}text-rose-700{% else %}text-gray-700{% endif %}" data-chips data-signed>{{ r.net }}</td>
+                        <td class="whitespace-nowrap px-3 py-4 text-3xl font-semibold 2xl:text-4xl {% if r.converted_net > 0 %}text-emerald-700{% elif r.converted_net < 0 %}text-rose-700{% else %}text-gray-700{% endif %}">{{ r.net_display }}</td>
                         <td class="px-3 py-4 text-xl font-medium text-gray-800 2xl:text-2xl">
-                            {% for payment in r.payments %}
+                            {% for payment in r.converted_payments %}
                                 <div class="flex flex-wrap items-baseline justify-center gap-x-2 py-0.5 text-rose-700">
                                     <span class="break-words">To {{ payment.name }}:</span>
-                                    <span class="whitespace-nowrap" data-chips>{{ payment.amount }}</span>
+                                    <span class="whitespace-nowrap">{{ payment.amount }}</span>
                                 </div>
                             {% endfor %}
-                            {% for payment in r.incoming_payments %}
+                            {% for payment in r.converted_incoming %}
                                 <div class="flex flex-wrap items-baseline justify-center gap-x-2 py-0.5 text-emerald-700">
                                     <span class="break-words">From {{ payment.name }}:</span>
-                                    <span class="whitespace-nowrap" data-chips>{{ payment.amount }}</span>
+                                    <span class="whitespace-nowrap">{{ payment.amount }}</span>
                                 </div>
                             {% endfor %}
                         </td>

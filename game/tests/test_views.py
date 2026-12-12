@@ -597,3 +597,29 @@ class GameViewsTests(TestCase):
         self.assertEqual(response.context['error'], '')
         self.assertNotContains(response, 'aria-invalid="true"')
         self.assertEqual(self.game().players[0].balance, 5000)
+
+    def test_conversion_rate_setup_and_final_display(self):
+        page = self.client.get(reverse('settings', args=[self.s.pk]))
+        self.assertContains(page, 'Conversion rate')
+        self.assertContains(page, 'name="op" value="conversion_rate"')
+        self.assertContains(self.post('conversion_rate', tab='settings', amount=0),
+                            'Conversion rate must be a positive whole number.')
+        self.post('conversion_rate', tab='settings', amount=20)
+        self.assertEqual(self.game().conversion_rate, 20)
+        a, b, cc = self.roster()
+        self.assertNotContains(self.client.get(reverse('settings', args=[self.s.pk])),
+                               'name="op" value="conversion_rate"')
+        self.assertContains(self.post('conversion_rate', tab='settings', amount=10),
+                            'Conversion rate can only be changed before initiating')
+        self.post('start')
+        self.post('action', kind='fold', player=a)
+        self.post('action', kind='fold', player=b)
+        self.post('settle')
+        self.post('start_final')
+        response = self.post('settle', **{f'rank_{cc}': 1})
+        self.assertContains(response, '>+500</td>')
+        self.assertContains(response, '>-250</td>', count=2)
+        self.assertContains(response, '>250</span>', count=4)
+        self.assertEqual([p.net for p in self.game().players], [-5000, -5000, 10000])
+        self.post('undo_hand')
+        self.assertEqual(self.game().conversion_rate, 20)

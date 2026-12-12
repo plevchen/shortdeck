@@ -1,6 +1,6 @@
 """JSON adapter for the immutable calculation engine; never use pickle."""
 from dataclasses import asdict
-from .calculations import Game, Player, Hand, Action, Receipt, Settlement, Pot, BUY_IN_UNIT
+from .calculations import Game, Player, Hand, Action, Receipt, Settlement, Pot, BUY_IN_UNIT, DEFAULT_CONVERSION_RATE
 
 
 def encode(value):
@@ -14,7 +14,8 @@ def decode_game(data):
     return Game(tuple(Player(**p) for p in data['players']), data['ante'], data['hands_played'],
                 None if hand is None else Hand(hand['final'], tuple(Action(**a) for a in hand['actions']),
                                                hand.get('include_departed', False)),
-                data.get('buy_in_unit', BUY_IN_UNIT))
+                data.get('buy_in_unit', BUY_IN_UNIT),
+                data.get('conversion_rate', DEFAULT_CONVERSION_RATE))
 
 
 def decode_receipt(data):

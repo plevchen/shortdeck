@@ -136,6 +136,24 @@ def context(session, tab, error='', notice=''):
                          for pid, chips in payments.get(r['id'], ())]
         r['incoming_payments'] = sorted(incoming[r['id']],
                                         key=lambda payment: -payment['amount'])
+    if finished:
+        converted_net, converted_payments = c.converted_settlement(g, payments)
+        converted_incoming = {p.id: [] for p in g.players}
+        for payer_id, transfers in converted_payments.items():
+            for recipient_id, cents in transfers:
+                converted_incoming[recipient_id].append((payer_id, cents))
+        for r in rows:
+            pid = r['id']
+            r['converted_net'] = converted_net[pid]
+            r['net_display'] = c.format_settlement_amount(converted_net[pid], signed=True)
+            r['converted_payments'] = [
+                {'name': names[recipient], 'amount': c.format_settlement_amount(cents)}
+                for recipient, cents in converted_payments.get(pid, ())
+            ]
+            r['converted_incoming'] = [
+                {'name': names[payer], 'amount': c.format_settlement_amount(cents)}
+                for payer, cents in sorted(converted_incoming[pid], key=lambda item: -item[1])
+            ]
     buyin_edits = editable_buyins(session.history, g) if tab == 'home' and not finished else {}
     # Derive UI state from the replayable action log, never from browser state.
     last_actions = {}
@@ -347,6 +365,9 @@ def change(request, pk, tab):
         elif op == 'buy_in_unit':
             c.require(tab == 'settings', 'Change minimum buy-in in Settings.')
             g = c.set_buy_in_unit(g, integer(d, 'amount'))
+        elif op == 'conversion_rate':
+            c.require(tab == 'settings', 'Change conversion rate in Settings.')
+            g = c.set_conversion_rate(g, integer(d, 'amount'))
         elif op == 'ante':
             g = c.set_ante(g, integer(d, 'amount'))
         elif op in ('start', 'start_final'):
