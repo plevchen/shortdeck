@@ -5,6 +5,7 @@ if [ -z "${RAILWAY_ENVIRONMENT_ID:-}" ] || [ "${RAILWAY_VOLUME_MOUNT_PATH:-}" !=
     echo 'Attach a writable Railway volume mounted at /data before starting.' >&2
     exit 1
 fi
+python manage.py collectstatic --noinput
 python manage.py migrate --noinput
 python manage.py ensure_operator
 python manage.py clearsessions
