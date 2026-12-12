@@ -1,5 +1,9 @@
 <div
     id="workspace"
+    {% if keepalive_until %}
+        data-keepalive-url="{% url 'heartbeat' session.pk %}"
+        data-keepalive-until="{{ keepalive_until }}"
+    {% endif %}
     hx-boost="true"
     hx-target="#workspace"
     hx-swap="outerHTML show:none"

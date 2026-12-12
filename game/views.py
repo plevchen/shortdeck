@@ -12,6 +12,7 @@ from django.views.decorators.http import require_GET, require_POST
 from .models import Session
 from .services import calculations as c
 from .services.history_csv import delete_history_csv, export_directory, save_history_csv
+from .services.keepalive import keepalive_deadline
 from .services.storage import encode, decode_game, decode_receipt, snapshot, chart_data, hand_ledger, editable_buyins, edit_buyin
 
 
@@ -42,7 +43,7 @@ def named_sessions():
 
 
 def history_csv_root():
-    return settings.BASE_DIR / 'game_history'
+    return settings.HISTORY_CSV_ROOT
 
 
 def sync_history_csv(session, display_name=None):
@@ -113,6 +114,25 @@ def session_finished(game, receipt):
     return bool(game.hand is None and receipt and receipt.before.hand
                 and receipt.before.hand.final
                 and game.hands_played == receipt.after.hands_played)
+
+
+def heartbeat_deadline(session, game, finished):
+    if not settings.POKER_KEEPALIVE_ENABLED:
+        return None
+    return keepalive_deadline(session.history, now=timezone.now(),
+                              initiated=c.is_initiated(game), finished=finished)
+
+
+@require_GET
+def heartbeat(request, pk):
+    # Read-only: no version increment, snapshots, or file writes.
+    session = get_object_or_404(Session, pk=pk)
+    game = decode_game(session.state)
+    receipt = decode_receipt(session.last_receipt) if session.last_receipt else None
+    deadline = heartbeat_deadline(session, game, session_finished(game, receipt))
+    response = HttpResponse(status=204 if deadline else 410)
+    response['Cache-Control'] = 'no-store'
+    return response
 
 
 def context(session, tab, error='', notice=''):
@@ -226,6 +246,9 @@ def respond(request, session, tab, error='', notice='', settlement_error='',
     )
 
     ctx = context(session, tab, error, notice)
+    deadline = heartbeat_deadline(session, ctx['g'], ctx['finished'])
+    ctx['keepalive_until'] = int(deadline.timestamp()) if deadline else None
+    ctx['show_logout'] = settings.POKER_REQUIRE_LOGIN and request.user.is_authenticated
     ctx['settlement_error'] = settlement_error
     ctx['initiation_error'] = initiation_error
     rank_values = rank_values or {}
@@ -315,7 +338,8 @@ def change(request, pk, tab):
                 return respond(request, session, tab,
                                initiation_error='Add at least two players')
             g = c.initiate_game(g)
-            history.append(snapshot(g, 'initiate', amount=g.buy_in_unit))
+            history.append({**snapshot(g, 'initiate', amount=g.buy_in_unit),
+                            'initiated_at': timezone.now().isoformat()})
             g = c.start_hand(g)
             seed = str(randbits(64))
         elif op == 'add':

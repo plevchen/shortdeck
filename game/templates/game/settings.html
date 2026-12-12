@@ -268,3 +268,11 @@
         </div>
     {% endif %}
 </div>
+{% if show_logout %}
+    <form method="post" action="{% url 'logout' %}" hx-boost="false" class="mt-6 flex justify-end">
+        {% csrf_token %}
+        <button type="submit" class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50">
+            {% include 'game/icon.html' with icon='arrow-right-start-on-rectangle' %} Sign out
+        </button>
+    </form>
+{% endif %}
