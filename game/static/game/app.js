@@ -37,6 +37,29 @@
     chartObserver.observe(plot);
   }
 
+  function niceYTick(range, minStep = 100, maxLabels = 10) {
+    const [low, high] = range;
+
+    const tickCount = step =>
+      Math.floor(high / step) - Math.ceil(low / step) + 1;
+
+    if (tickCount(minStep) <= maxLabels) return minStep;
+
+    let magnitude = 10 ** Math.floor(Math.log10(minStep));
+
+    while (true) {
+      for (const multiplier of [1, 2, 5]) {
+        const step = magnitude * multiplier;
+
+        if (step >= minStep && tickCount(step) <= maxLabels) {
+          return step;
+        }
+      }
+
+      magnitude *= 10;
+    }
+  }
+
   function renderBuyInChart(plot, players, width, height) {
     const fontFamily = 'system-ui, sans-serif';
     const axisFontSize = width >= 600 ? 24 : width >= 440 ? 20 : 15;
@@ -124,6 +147,14 @@
       hovertemplate: '%{text}: %{y:,.0f}<br>Before hand %{customdata}<extra></extra>'
     }] : [];
 
+    const yRange = [
+      0,
+      maxAmount * (1 + Math.max(
+        .15,
+        (labelFontSize + 18) / Math.max(1, height - 90)
+      ))
+    ];
+
     Plotly.react(plot, traces, {
       template: {},
       autosize: false,
@@ -151,10 +182,10 @@
         fixedrange: true
       },
       yaxis: {
-        range: [0, maxAmount * (1 + Math.max(.15, (labelFontSize + 18) / Math.max(1, height - 90)))],
+        range: yRange,
         tickmode: 'linear',
         tick0: 0,
-        dtick: buyInUnit,
+        dtick: niceYTick(yRange, buyInUnit),
         tickformat: ',d',
         showgrid: false,
         minor: {showgrid: false},
@@ -413,7 +444,12 @@
 
       yaxis: {
         tickformat: ',d',
-        ...(yRange ? {range: yRange} : {}),
+        ...(yRange ? {
+          range: yRange,
+          tickmode: 'linear',
+          tick0: 0,
+          dtick: niceYTick(yRange)
+        } : {tickmode: 'auto', nticks: 10}),
         showgrid: false,
         minor: {showgrid: false},
         zeroline: false,
