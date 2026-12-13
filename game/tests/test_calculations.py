@@ -3,7 +3,7 @@ import unittest
 from dataclasses import replace
 
 from game.services.calculations import (
-    Action, Game, GameError, Player, act, add_player, allocate_pots,
+    Action, Game, GameError, InvalidWinnerRanks, Player, act, add_player, allocate_pots,
     buy_in, buy_in_limit, cancel_hand, check_balance, edit_action, hand_view,
     leave_player, rejoin_player, rename_player, reorder_players, replace_actions,
     set_ante, settle_hand, standings, start_hand, undo_hand, initiate_game, is_initiated,
@@ -99,6 +99,44 @@ class PotTests(unittest.TestCase):
         s = allocate(dict.fromkeys('ABC', 1000), {}, folded=['B', 'C'])
         self.assertEqual(dict(s.winnings)['A'], 3000)
 
+    def test_rank_sequence_gaps(self):
+        bets = dict.fromkeys('ABCD', 100)
+        for ranks, message in [
+            ({'A': 2}, 'Please provide winner rank 1.'),
+            ({'A': 3}, 'Please provide winner ranks 1 and 2.'),
+            ({'A': 1, 'B': 3}, 'Please provide winner rank 2.'),
+            ({'A': 2, 'B': 3}, 'Please provide winner rank 1.'),
+        ]:
+            with self.subTest(ranks=ranks), self.assertRaises(InvalidWinnerRanks) as caught:
+                allocate(bets, ranks, folded=['D'])
+            self.assertEqual(str(caught.exception), message)
+            self.assertEqual(set(caught.exception.eligible), set('ABC') - set(ranks))
+            self.assertFalse(caught.exception.invalid)
+
+    def test_rank_sequence_ties_and_blank_losers(self):
+        bets = dict.fromkeys('ABCD', 100)
+        for ranks in ({'A': 1}, {'A': 1, 'B': 1}, {'A': 1, 'B': 1, 'C': 2}):
+            with self.subTest(ranks=ranks):
+                s = allocate(bets, ranks)
+                self.assertEqual(sum(dict(s.winnings).values()), 400)
+                self.assertEqual(dict(s.winnings)['D'], 0)
+
+    def test_rank_sequence_requires_correction_when_no_blank_fields(self):
+        with self.assertRaises(InvalidWinnerRanks) as caught:
+            allocate(dict.fromkeys('ABC', 100), {'A': 1, 'B': 3, 'C': 3})
+        self.assertEqual(set(caught.exception.invalid), {'B', 'C'})
+        self.assertFalse(caught.exception.eligible)
+        self.assertIn('Correct the entered ranks.', str(caught.exception))
+
+    def test_out_of_range_rank(self):
+        with self.assertRaises(InvalidWinnerRanks) as caught:
+            allocate(dict.fromkeys('ABC', 100), {'A': 999999999})
+        self.assertEqual(caught.exception.invalid, ('A',))
+
+    def test_rank_sequence_in_final_round(self):
+        with self.assertRaisesRegex(InvalidWinnerRanks, 'Please provide winner rank 1'):
+            allocate(dict.fromkeys('ABC', 100), {'A': 2}, final=True)
+
     def test_invalid_pot_inputs(self):
         cases = [({'A': 50, 'B': 100}, {'A': 1}, {}),
                  ({'A': 100, 'B': 100}, {'A': 0}, {}),
@@ -134,6 +172,8 @@ class PotTests(unittest.TestCase):
             biggest = max(bets, key=bets.get)
             folded = {p for p in ids if p != biggest and rng.random() < .3}
             ranks = {p: rng.randint(1, 4) for p in ids if p not in folded}
+            dense = {rank: i for i, rank in enumerate(sorted(set(ranks.values())), 1)}
+            ranks = {p: dense[rank] for p, rank in ranks.items()}
             s = allocate(bets, ranks, stacks=stacks, folded=folded, seed=trial)
             self.assertEqual(sum(dict(s.winnings).values())+sum(dict(s.refunds).values()), sum(bets.values()))
             for pot in s.pots:
@@ -463,6 +503,8 @@ class GameTests(unittest.TestCase):
                         if p != bettor:
                             g = act(g, Action('call', p))
                 ranks = {p: rng.randint(1, 3) for p in live}
+                dense = {rank: i for i, rank in enumerate(sorted(set(ranks.values())), 1)}
+                ranks = {p: dense[rank] for p, rank in ranks.items()}
                 g, _ = settle_hand(g, ranks, seed=i)
                 check_balance(g)
                 self.assertEqual(sum(p.balance for p in g.players), 40000)

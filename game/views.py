@@ -245,7 +245,8 @@ def context(session, tab, error='', notice=''):
 
 
 def respond(request, session, tab, error='', notice='', settlement_error='',
-            rank_values=None, missing_rank_ids=(), initiation_error='', buyin_error=None):
+            rank_values=None, missing_rank_ids=(), initiation_error='', buyin_error=None,
+            invalid_rank_ids=()):
     template = (
         'game/workspace.html'
         if request.headers.get('HX-Request') == 'true'
@@ -262,6 +263,7 @@ def respond(request, session, tab, error='', notice='', settlement_error='',
     for row in ctx['rows']:
         row['rank_value'] = rank_values.get(row['id'], '')
         row['rank_missing'] = row['id'] in missing_rank_ids
+        row['rank_invalid'] = row['id'] in invalid_rank_ids
     if buyin_error:
         player_id, operation, value, message = buyin_error
         row = next((r for r in ctx['rows'] if r['id'] == player_id), None)
@@ -467,7 +469,10 @@ def change(request, pk, tab):
                         for p in c.hand_view(g).live
                     },
                     missing_rank_ids=(
-                        e.eligible if isinstance(e, c.MissingWinnerRank) else ()
+                        e.eligible if isinstance(e, (c.MissingWinnerRank, c.InvalidWinnerRanks)) else ()
+                    ),
+                    invalid_rank_ids=(
+                        e.invalid if isinstance(e, c.InvalidWinnerRanks) else ()
                     )
                 )
 

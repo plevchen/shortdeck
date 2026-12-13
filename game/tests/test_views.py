@@ -166,6 +166,46 @@ class GameViewsTests(TestCase):
         self.post('settle', rank_E=1, rank_B=2)
         self.assertEqual(self.game().hands_played, 1)
 
+    def test_rank_gaps_are_inline_and_do_not_settle(self):
+        g = c.Game(players=tuple(c.Player(pid, pid, 5000, 5000) for pid in 'ABCD'))
+        g = c.act(c.start_hand(g), c.Action('fold', 'D'))
+        self.s.state = encode(g)
+        self.s.save(update_fields=['state'])
+        version = self.s.version
+        for ranks, message, missing in (
+            ({'rank_A': 2}, 'Please provide winner rank 1.', {'B', 'C'}),
+            ({'rank_A': 3}, 'Please provide winner ranks 1 and 2.', {'B', 'C'}),
+            ({'rank_A': 1, 'rank_B': 3}, 'Please provide winner rank 2.', {'C'}),
+            ({'rank_A': 2, 'rank_B': 3}, 'Please provide winner rank 1.', {'C'}),
+        ):
+            with self.subTest(ranks=ranks):
+                response = self.post('settle', **ranks)
+                self.assertContains(response, message)
+                self.assertContains(response, 'id="settlement-error"')
+                rows = {r['id']: r for r in response.context['rows']}
+                self.assertEqual({pid for pid, r in rows.items() if r['rank_missing']}, missing)
+                self.assertFalse(any(r['rank_invalid'] for r in rows.values()))
+                for name, rank in ranks.items():
+                    self.assertEqual(rows[name.removeprefix('rank_')]['rank_value'], str(rank))
+                self.assertEqual(self.game(), g)
+                self.assertEqual(self.s.version, version)
+                self.assertEqual(self.s.history, [])
+        self.post('settle', rank_A=2, rank_B=1, rank_C=1)
+        self.assertEqual(self.game().hands_played, 1)
+        self.assertEqual({p.id: p.balance for p in self.game().players},
+                         {'A': 4900, 'B': 5100, 'C': 5100, 'D': 4900})
+
+    def test_rank_gap_without_blank_fields_marks_higher_ranks(self):
+        g = c.start_hand(c.Game(players=tuple(c.Player(pid, pid, 5000, 5000) for pid in 'ABC')))
+        self.s.state = encode(g)
+        self.s.save(update_fields=['state'])
+        response = self.post('settle', rank_A=1, rank_B=3, rank_C=3)
+        self.assertContains(response, 'Please provide winner rank 2.')
+        self.assertContains(response, 'aria-invalid="true"', count=2)
+        rows = {r['id']: r for r in response.context['rows']}
+        self.assertEqual({pid for pid, r in rows.items() if r['rank_invalid']}, {'B', 'C'})
+        self.assertEqual(self.game(), g)
+
     def test_home_settings_render(self):
         self.assertContains(self.client.get(reverse('home',args=[self.s.pk])), 'PokerChips')
         self.assertContains(self.client.get(reverse('settings',args=[self.s.pk])), 'Players &amp; seating')

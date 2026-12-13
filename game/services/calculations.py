@@ -24,6 +24,45 @@ class MissingWinnerRank(GameError):
         self.eligible = tuple(eligible)
 
 
+class InvalidWinnerRanks(GameError):
+    """Missing ranks or ranks outside the possible range."""
+
+    def __init__(self, message, *, eligible=(), invalid=()):
+        super().__init__(message)
+        self.eligible = tuple(sorted(eligible))
+        self.invalid = tuple(sorted(invalid))
+
+
+def validate_winner_ranks(ranks: Mapping[str, int], eligible: set[str]) -> None:
+    """Use dense ranks (1, 1, 2), allowing unranked losing players."""
+    require(set(ranks) <= eligible, "Ranks must belong to non-folded participants.")
+    require(all(type(r) is int and r > 0 for r in ranks.values()),
+            "Ranks must be positive integers.")
+    if not ranks:
+        return  # The existing per-pot validation handles missing winners.
+    invalid = {p for p, rank in ranks.items() if rank > len(eligible)}
+    if invalid:
+        raise InvalidWinnerRanks(
+            f"Winner ranks must be between 1 and {len(eligible)}.", invalid=invalid)
+    entered = set(ranks.values())
+    missing = sorted(set(range(1, max(entered) + 1)) - entered)
+    if not missing:
+        return
+    blank = eligible - set(ranks)
+    if len(missing) == 1:
+        message = f"Please provide winner rank {missing[0]}."
+    else:
+        numbers = ', '.join(map(str, missing[:-1])) + f' and {missing[-1]}'
+        message = f"Please provide winner ranks {numbers}."
+    # Normally highlight only blank fields. If there are too few blanks,
+    # mark the higher ranks as well so an existing entry can be corrected.
+    invalid = set()
+    if len(blank) < len(missing):
+        invalid = {p for p, rank in ranks.items() if rank > missing[0]}
+        message += " Correct the entered ranks."
+    raise InvalidWinnerRanks(message, eligible=blank, invalid=invalid)
+
+
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise GameError(message)
@@ -556,13 +595,12 @@ def allocate_pots(contributions: Mapping[str, int], folded: Iterable[str],
     folded = set(folded)
     require(ids == set(starting_stacks), "Contribution and starting-stack players must match.")
     require(folded <= ids, "Unknown folded player.")
-    require(set(ranks) <= ids - folded, "Ranks must belong to non-folded participants.")
     for p in ids:
         amount(starting_stacks[p])
         amount(contributions[p])
         require(contributions[p] <= starting_stacks[p], "Contribution exceeds starting balance.")
-    require(all(type(r) is int and r > 0 for r in ranks.values()), "Ranks must be positive integers.")
     require(bool(ids - folded), "At least one player must remain.")
+    validate_winner_ranks(ranks, ids - folded)
     rng = Random(seed)
     winnings = dict.fromkeys(sorted(ids), 0)
     refunds = dict.fromkeys(sorted(ids), 0)
