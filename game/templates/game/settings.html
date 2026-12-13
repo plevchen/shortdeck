@@ -127,7 +127,7 @@
                         </div>
 
                         {% if initiated %}
-                            <div class="ml-auto grid shrink-0 grid-cols-[repeat(3,minmax(5.5rem,auto))] gap-x-4 text-right">
+                            <div class="ml-auto grid gap-x-4 text-right {% if finished %}w-full min-w-0 grid-cols-2 gap-y-2 sm:w-auto sm:grid-cols-[repeat(4,minmax(5.5rem,auto))]{% else %}shrink-0 grid-cols-[repeat(3,minmax(5.5rem,auto))]{% endif %}">
                                 <div>
                                     <p class="text-xs text-gray-500">Stack</p>
                                     <p class="whitespace-nowrap text-lg font-semibold text-gray-800" data-chips>{{ r.balance }}</p>
@@ -137,9 +137,15 @@
                                     <p class="whitespace-nowrap text-lg font-semibold text-gray-800" data-chips>{{ r.bought_in }}</p>
                                 </div>
                                 <div>
-                                    <p class="text-xs text-gray-500">Net</p>
+                                    <p class="text-xs text-gray-500">Net points</p>
                                     <p class="whitespace-nowrap text-lg font-semibold {% if r.net > 0 %}text-emerald-700{% elif r.net < 0 %}text-rose-700{% endif %}" data-chips data-signed>{{ r.net }}</p>
                                 </div>
+                                {% if finished %}
+                                    <div>
+                                        <p class="text-xs text-gray-500">Net converted</p>
+                                        <p class="whitespace-nowrap text-lg font-semibold {% if r.converted_net > 0 %}text-emerald-700{% elif r.converted_net < 0 %}text-rose-700{% else %}text-gray-700{% endif %}">{{ r.net_display }}</p>
+                                    </div>
+                                {% endif %}
                             </div>
                         {% endif %}
                     </div>

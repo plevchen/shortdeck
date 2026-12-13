@@ -1,4 +1,4 @@
-<div id="game-layout" class="grid items-stretch gap-6 xl:min-h-[calc(100dvh-7rem)] xl:grid-cols-[minmax(760px,44%)_minmax(0,1fr)]">
+<div id="game-layout" class="grid items-stretch gap-6 xl:min-h-[calc(100dvh-7rem)] {% if finished %}2xl:grid-cols-[minmax(900px,58%)_minmax(0,1fr)]{% else %}xl:grid-cols-[minmax(760px,44%)_minmax(0,1fr)]{% endif %}">
 <section id="table-panel" class="flex min-w-0 flex-col bg-white">
 <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
     <h2 class="text-2xl font-semibold text-gray-800">
@@ -110,27 +110,36 @@
 {% endif %}
 {% if finished %}
     <div class="flex flex-1 flex-col overflow-x-auto">
-        <table id="final-results" class="w-full flex-1 table-fixed text-center">
+        <table id="final-results" class="w-full min-w-[900px] flex-1 table-fixed text-center">
             <colgroup>
-                <col class="w-[22%]">
-                <col class="w-[30%]">
-                <col class="w-[48%]">
+                <col class="w-[13%]">
+                <col class="w-[14%]">
+                <col class="w-[15%]">
+                <col class="w-[16%]">
+                <col class="w-[18%]">
+                <col class="w-[24%]">
             </colgroup>
-            <thead class="text-base uppercase tracking-wide text-slate-500 2xl:text-lg">
+            <thead class="text-sm uppercase tracking-wide text-slate-500">
                 <tr>
-                    <th class="px-3 py-3">Player</th>
-                    <th class="px-3 py-3">Net</th>
-                    <th class="px-3 py-3">Transfers</th>
+                    <th scope="col" class="px-2 py-3">Player</th>
+                    <th scope="col" class="px-2 py-3">Stack</th>
+                    <th scope="col" class="px-2 py-3">Bought in</th>
+                    <th scope="col" class="px-2 py-3">Net points</th>
+                    <th scope="col" class="px-2 py-3">Net converted</th>
+                    <th scope="col" class="px-2 py-3">Transfers</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-300">
                 {% for r in rows %}
                     <tr>
-                        <td class="px-3 py-4 text-3xl font-semibold text-gray-900 2xl:text-4xl">
+                        <td class="break-words px-2 py-4 text-xl font-semibold text-gray-900 2xl:text-2xl">
                             {{ r.name }}
                         </td>
-                        <td class="whitespace-nowrap px-3 py-4 text-3xl font-semibold 2xl:text-4xl {% if r.converted_net > 0 %}text-emerald-700{% elif r.converted_net < 0 %}text-rose-700{% else %}text-gray-700{% endif %}">{{ r.net_display }}</td>
-                        <td class="px-3 py-4 text-xl font-medium text-gray-800 2xl:text-2xl">
+                        <td class="whitespace-nowrap px-2 py-4 text-xl font-semibold tabular-nums text-gray-800" data-chips>{{ r.balance }}</td>
+                        <td class="whitespace-nowrap px-2 py-4 text-xl font-semibold tabular-nums text-gray-800" data-chips>{{ r.bought_in }}</td>
+                        <td class="whitespace-nowrap px-2 py-4 text-xl font-semibold tabular-nums {% if r.net > 0 %}text-emerald-700{% elif r.net < 0 %}text-rose-700{% else %}text-gray-700{% endif %}" data-chips data-signed>{{ r.net }}</td>
+                        <td class="whitespace-nowrap px-2 py-4 text-2xl font-semibold tabular-nums {% if r.converted_net > 0 %}text-emerald-700{% elif r.converted_net < 0 %}text-rose-700{% else %}text-gray-700{% endif %}">{{ r.net_display }}</td>
+                        <td class="px-2 py-4 text-lg font-medium text-gray-800">
                             {% for payment in r.converted_payments %}
                                 <div class="flex flex-wrap items-baseline justify-center gap-x-2 py-0.5 text-rose-700">
                                     <span class="break-words">To {{ payment.name }}:</span>
