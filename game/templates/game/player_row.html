@@ -55,7 +55,14 @@
                             {% include 'game/hidden.html' %}
                             <input type="hidden" name="op" value="action">
                             <input type="hidden" name="player" value="{{ r.id }}">
-                            <button type="submit" name="kind" value="all_in"
+
+                            {% if r.all_in_capped %}
+                                <input type="hidden" name="amount" value="{{ r.max_raise }}">
+                            {% endif %}
+
+                            <button type="submit" name="kind"
+                                    value="{% if r.all_in_capped %}raise_to{% else %}all_in{% endif %}"
+                                    title="Maximum raise to {{ r.max_raise }}"
                                     class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-gray-300 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500">
                                 {% include 'game/icon.html' with icon='all_in' %} All-in
                             </button>

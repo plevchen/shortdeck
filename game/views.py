@@ -203,7 +203,8 @@ def context(session, tab, error='', notice=''):
         r['max_raise'] = min(own_max, opponent_max)
         r['suggested_raise'] = h.current_bet + c.CHIP if h else 0
         r['can_raise'] = bool(r['can_act'] and r['max_raise'] >= r['suggested_raise'])
-        r['can_all_in'] = bool(r['can_raise'] and own_max <= opponent_max)
+        r['can_all_in'] = r['can_raise']
+        r['all_in_capped'] = own_max > r['max_raise']
         
         
         r['street_bet'] = h.street_bets.get(pid, 0) if h else 0
