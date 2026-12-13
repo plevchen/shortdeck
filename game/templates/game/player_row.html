@@ -45,7 +45,8 @@
                                 aria-label="Raise to total for {{ r.name }}" title="Total bet for this street (minimum {{ r.suggested_raise }}, maximum {{ r.max_raise }})"
                                 min="{{ r.suggested_raise }}" max="{{ r.max_raise }}" step="100" value="{{ r.suggested_raise }}" required>
                             <button type="submit" class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-gray-300 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500">
-                                {% include 'game/icon.html' with icon='raise' %} Raise
+                                {% include 'game/icon.html' with icon='raise' %}
+                                    {% if h.current_bet > 0 %}Reraise{% else %}Raise{% endif %}
                             </button>
                         </form>
                     {% endif %}
