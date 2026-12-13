@@ -561,6 +561,8 @@
     if (!panel || !toggle) return;
 
     panel.hidden = !open;
+    toggle.hidden = open;
+    toggle.classList.toggle('inline-flex', !open);
     toggle.setAttribute('aria-expanded', String(open));
 
     if (open) {

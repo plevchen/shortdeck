@@ -11,7 +11,7 @@
     </button>
 
     <div id="session-create-confirmation" hidden
-         class="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
+         class="rounded-lg border border-gray-200 bg-gray-50 p-4">
         <p class="font-semibold text-gray-800">
             Are you sure you want to create a new game?
         </p>
@@ -20,11 +20,13 @@
         </p>
         <div class="mt-3 flex items-center gap-3">
             <button type="button" data-session-create-cancel
-                    class="cursor-pointer rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                {% include 'game/icon.html' with icon='arrow-uturn-left' %}
                 Cancel
             </button>
             <button type="submit" id="session-create-submit"
-                    class="cursor-pointer rounded-full bg-[#43AEFF] px-5 py-2 text-sm font-medium text-white hover:bg-[#319BEA]">
+                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#43AEFF] px-5 py-2 text-sm font-medium text-white hover:bg-[#319BEA]">
+                {% include 'game/icon.html' with icon='plus' %}
                 Create
             </button>
         </div>
