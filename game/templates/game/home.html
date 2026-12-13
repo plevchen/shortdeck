@@ -137,17 +137,17 @@
                         </td>
                         <td class="whitespace-nowrap px-2 py-4 text-xl font-semibold tabular-nums text-gray-800" data-chips>{{ r.balance }}</td>
                         <td class="whitespace-nowrap px-2 py-4 text-xl font-semibold tabular-nums text-gray-800" data-chips>{{ r.bought_in }}</td>
-                        <td class="whitespace-nowrap px-2 py-4 text-xl font-semibold tabular-nums {% if r.net > 0 %}text-emerald-700{% elif r.net < 0 %}text-rose-700{% else %}text-gray-700{% endif %}" data-chips data-signed>{{ r.net }}</td>
+                        <td class="whitespace-nowrap px-2 py-4 text-xl font-semibold tabular-nums text-black" data-chips data-signed>{{ r.net }}</td>
                         <td class="whitespace-nowrap px-2 py-4 text-2xl font-semibold tabular-nums {% if r.converted_net > 0 %}text-emerald-700{% elif r.converted_net < 0 %}text-rose-700{% else %}text-gray-700{% endif %}">{{ r.net_display }}</td>
-                        <td class="px-2 py-4 text-lg font-medium text-gray-800">
+                        <td class="px-2 py-4 text-lg font-medium text-black">
                             {% for payment in r.converted_payments %}
-                                <div class="flex flex-wrap items-baseline justify-center gap-x-2 py-0.5 text-rose-700">
+                                <div class="flex flex-wrap items-baseline justify-center gap-x-2 py-0.5">
                                     <span class="break-words">To {{ payment.name }}:</span>
                                     <span class="whitespace-nowrap">{{ payment.amount }}</span>
                                 </div>
                             {% endfor %}
                             {% for payment in r.converted_incoming %}
-                                <div class="flex flex-wrap items-baseline justify-center gap-x-2 py-0.5 text-emerald-700">
+                                <div class="flex flex-wrap items-baseline justify-center gap-x-2 py-0.5">
                                     <span class="break-words">From {{ payment.name }}:</span>
                                     <span class="whitespace-nowrap">{{ payment.amount }}</span>
                                 </div>
