@@ -11,7 +11,7 @@
 {% endif %}
 <td class="px-3 py-3">
     {% if r.can_act and not r.action_status %}
-        <div class="flex flex-wrap items-center justify-center gap-x-10 gap-y-2 rounded-xl {% if r.to_call %}ring-2 ring-red-500 ring-offset-4{% endif %}">
+        <div class="flex flex-wrap items-center justify-center gap-x-10 gap-y-2 rounded-xl border p-1 {% if r.to_call %}border-red-600 ring-4 ring-red-100{% else %}border-transparent{% endif %}">
             <form method="post" action="{{ change_url }}" class="flex items-center gap-1.5">
                 {% include 'game/hidden.html' %}
                 <input type="hidden" name="op" value="action">
