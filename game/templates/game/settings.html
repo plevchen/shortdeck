@@ -1,8 +1,9 @@
-<div class="{% if initiated %}grid items-start gap-y-5 xl:gap-x-16 2xl:gap-x-24 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]
+<div class="{% if initiated and not finished %}grid items-start gap-y-5 xl:gap-x-16 2xl:gap-x-24 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]
     {% else %}w-full max-w-2xl space-y-4{% endif %}">
     {% if not initiated %}
         {% include 'game/game_settings.html' %}
     {% endif %}
+    {% if not finished %}
     <section class="min-w-0 bg-white py-4">
         <h2 class="text-lg font-semibold text-gray-800">Players &amp; seating</h2>
 
@@ -181,6 +182,7 @@
             {% endfor %}
         </div>
     </section>
+    {% endif %}
 
     {% if not initiated %}
         <form method="post" action="{{ change_url }}" class="flex justify-center pb-4">
