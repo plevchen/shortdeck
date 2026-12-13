@@ -30,7 +30,7 @@
 <button type="button" id="hand-reopen-toggle"
         data-hand-reopen-toggle aria-expanded="false" aria-controls="hand-reopen-confirmation"
         class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium whitespace-nowrap text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
-    {% include 'game/icon.html' with icon='undo' %}
+    {% include 'game/icon.html' with icon='arrow-uturn-left' %}
     Reopen hand
 </button>
 {% endif %}
@@ -102,7 +102,7 @@
             </button>
             <button type="submit" name="op" value="undo_hand"
                     class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-red-400 px-5 py-2 text-sm font-medium text-white hover:bg-red-500">
-                {% include 'game/icon.html' with icon='undo' %}
+                {% include 'game/icon.html' with icon='arrow-uturn-left' %}
                 Reopen hand
             </button>
         </form>
