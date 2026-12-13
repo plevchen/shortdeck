@@ -197,23 +197,21 @@
                                 {{ r.name }}
                             </span>
                             <input data-1p-ignore autocomplete="off"
-                                   class="w-auto min-w-0 [field-sizing:content] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none rounded-md border bg-white px-1.5 py-1 text-center text-lg 2xl:text-xl text-gray-900 placeholder:text-gray-400 outline-none focus:ring-2
-                                        outline-none transition
+                                class="w-auto min-w-0 [field-sizing:content] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none rounded-md border border-gray-300 bg-white px-1.5 py-1 text-center text-lg 2xl:text-xl text-gray-900 placeholder:text-gray-400 outline-none ring-0 transition
                                         {% if r.rank_missing %}
                                             placeholder-shown:border-red-600
                                             placeholder-shown:ring-4
                                             placeholder-shown:ring-red-100
-                                        {% else %}
-                                            placeholder-shown:border-gray-300
-                                            placeholder-shown:focus:border-[#43AEFF]
-                                            placeholder-shown:focus:ring-4
-                                            placeholder-shown:focus:ring-[#43AEFF]/15
-                                        {% endif %}
-                                        [&:not(:placeholder-shown)]:border-gray-300
-                                   type="number" min="1" step="1" name="rank_{{ r.id }}"
-                                   value="{{ r.rank_value|default_if_none:'' }}"
-                                   placeholder="Rank" aria-label="Rank for {{ r.name }}"
-                                   {% if r.rank_missing %}aria-invalid="true"{% endif %}>
+                                        {% elif not settlement_error %}
+                                            focus:border-[#43AEFF]
+                                            focus:ring-4
+                                            focus:ring-[#43AEFF]/15
+                                            [&:not(:placeholder-shown)]:border-[#43AEFF]
+                                        {% endif %}"
+                                type="number" min="1" step="1" name="rank_{{ r.id }}"
+                                value="{{ r.rank_value|default_if_none:'' }}"
+                                placeholder="Rank" aria-label="Rank for {{ r.name }}"
+                                {% if r.rank_missing %}aria-invalid="true"{% endif %}>
                         </label>
                     {% endif %}
                 {% endfor %}
