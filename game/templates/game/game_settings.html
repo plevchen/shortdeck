@@ -104,4 +104,17 @@
         {% endif %}
 
     {% endif %}
+
+    <div class="mt-4 flex flex-wrap items-center gap-3">
+        <span id="display-plot-label" class="w-28 text-sm font-medium">Display plot</span>
+        <label class="relative inline-flex cursor-pointer items-center">
+            <input type="checkbox" role="switch" data-display-plot-toggle
+                   aria-labelledby="display-plot-label" autocomplete="off"
+                   class="peer sr-only" checked>
+            <span aria-hidden="true" class="h-6 w-12 rounded-full bg-gray-400 transition-colors peer-checked:bg-[#43AEFF] peer-focus-visible:ring-2 peer-focus-visible:ring-[#43AEFF] peer-focus-visible:ring-offset-2"></span>
+            <span aria-hidden="true" class="pointer-events-none absolute right-1.5 text-[10px] font-semibold text-white peer-checked:hidden">OFF</span>
+            <span aria-hidden="true" class="pointer-events-none absolute left-1.5 hidden text-[10px] font-semibold text-white peer-checked:block">ON</span>
+            <span aria-hidden="true" class="pointer-events-none absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-6"></span>
+        </label>
+    </div>
 </section>

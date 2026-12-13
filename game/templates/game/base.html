@@ -8,14 +8,31 @@
 
     <title>PokerChips · {{ session_display_name }}</title>
 
+    <script>
+        // Apply the browser preference before the Home layout is displayed.
+        try {
+            document.documentElement.dataset.displayPlot =
+                localStorage.getItem('poker-display-plot') === 'off' ? 'off' : 'on';
+        } catch (_) {
+            document.documentElement.dataset.displayPlot = 'on';
+        }
+    </script>
     <script src="{% static 'game/tailwind.js' %}"></script>
     <script src="{% static 'game/htmx.js' %}" defer></script>
     <script src="{% static 'game/sortable.js' %}" defer></script>
     <script src="{% static 'game/plotly.js' %}" defer></script>
-    <script src="{% static 'game/app.js' %}?v=20261212-inline-buyin-validation1" defer></script>
+    <script src="{% static 'game/app.js' %}?v=20261213-display-plot1" defer></script>
     <script src="{% static 'game/keepalive.js' %}?v=1" defer></script>
 
     <style>
+        html[data-display-plot="off"] #progress-panel {
+            display: none;
+        }
+
+        html[data-display-plot="off"] #game-layout {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
         .htmx-request button {
             pointer-events: none;
         }

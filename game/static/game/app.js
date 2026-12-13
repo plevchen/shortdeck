@@ -7,8 +7,18 @@
   let observedPlot = null;
   let chartFrame = 0;
   let lastSize = '';
+  function displayPlotEnabled() {
+    return document.documentElement.dataset.displayPlot !== 'off';
+  }
+
+  function syncPlotToggle() {
+    document.querySelectorAll('[data-display-plot-toggle]').forEach(toggle => {
+      toggle.checked = displayPlotEnabled();
+    });
+  }
+
   function observeChart() {
-    const plot = document.getElementById('progress-chart');
+    const plot = displayPlotEnabled() ? document.getElementById('progress-chart') : null;
     if (observedPlot === plot) return;
     if (chartObserver) chartObserver.disconnect();
     if (chartFrame) cancelAnimationFrame(chartFrame);
@@ -172,6 +182,7 @@
   }
 
   function renderChart() {
+    if (!displayPlotEnabled()) return;
     const plot = document.getElementById('progress-chart');
     const source = document.getElementById('chart-data');
 
@@ -451,6 +462,8 @@
   }
 
   function init() {
+    syncPlotToggle();
+
     if (window.htmx) {
       htmx.config.scrollIntoViewOnBoost = false;
       htmx.config.reportValidityOfForms = true;
@@ -706,6 +719,19 @@
   });
 
   document.addEventListener('change', event => {
+    if (event.target.matches('[data-display-plot-toggle]')) {
+      const value = event.target.checked ? 'on' : 'off';
+      document.documentElement.dataset.displayPlot = value;
+      try {
+        localStorage.setItem('poker-display-plot', value);
+      } catch (_) {
+        // The current page still works if browser storage is unavailable.
+      }
+      syncPlotToggle();
+      observeChart();
+      renderChart();
+      return;
+    }
     if (event.target.matches('input[name="chart-mode"]') && event.target.checked) {
       chartMode = event.target.value;
       renderChart();
