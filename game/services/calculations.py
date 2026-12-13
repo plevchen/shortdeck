@@ -81,6 +81,8 @@ class HandView:
     street_bets: dict[str, int]
     folded: frozenset[str]
     street: int
+    last_full_raise: int
+    acted: frozenset[str]
 
     @property
     def pot(self) -> int:
@@ -101,6 +103,19 @@ class HandView:
     def max_raise_to(self, player: str) -> int:
         require(player in self.live, "Player is not in the hand.")
         return self.street_bets[player] + self.remaining[player]
+
+    @property
+    def min_raise_to(self) -> int:
+        return self.current_bet + self.last_full_raise
+
+    def effective_max_raise_to(self, player: str) -> int:
+        require(player in self.live, "Player is not in the hand.")
+        return _effective_max_raise_to(player, self.remaining, self.street_bets, self.live)
+
+    def raise_reopened(self, player: str) -> bool:
+        require(player in self.live, "Player is not in the hand.")
+        return _raise_reopened(player, self.acted, self.street_bets,
+                               self.current_bet, self.last_full_raise)
 
 
 @dataclass(frozen=True)
@@ -351,6 +366,19 @@ def _street_closed(remaining: Mapping[str, int], street: Mapping[str, int],
     return all(remaining[p] == 0 or street[p] == target for p in live)
 
 
+def _effective_max_raise_to(player, remaining, street, live):
+    """House rule: never raise beyond the highest reachable opposing street bet."""
+    opponent_max = max((street[q] + remaining[q] for q in live
+                        if q != player and remaining[q] > 0), default=0)
+    return min(street[player] + remaining[player], opponent_max)
+
+
+def _raise_reopened(player, acted, street, target, last_full_raise):
+    # A short all-in does not reopen a prior action until the cumulative
+    # increase faced by that player reaches the last full raise increment.
+    return player not in acted or target - street[player] >= last_full_raise
+
+
 def hand_view(game: Game) -> HandView:
     """Replay actions from settled balances; ante is separate from street bets."""
     require(game.hand is not None, "No open hand.")
@@ -363,6 +391,8 @@ def hand_view(game: Game) -> HandView:
     street = dict.fromkeys(stacks, 0)
     folded: set[str] = set()
     street_no = 0
+    last_full_raise = game.ante
+    acted: set[str] = set()
     require(not game.hand.final or not game.hand.actions, "Final round has no betting actions.")
     for a in game.hand.actions:
         live = set(stacks) - folded
@@ -373,6 +403,8 @@ def hand_view(game: Game) -> HandView:
             street_no += 1
             require(street_no <= 3, "No betting street after the river.")
             street = dict.fromkeys(stacks, 0)
+            last_full_raise = game.ante
+            acted.clear()
             continue
         p = a.player
         require(p in live, "Player is not in the hand or has folded.")
@@ -393,19 +425,33 @@ def hand_view(game: Game) -> HandView:
             maximum = street[p] + remaining[p]
             require(a.value <= maximum, f"Maximum raise-to amount is {maximum:,}.")
             require(a.value > target, "Raise-to amount must exceed the current bet.")
-            require(any(remaining[q] > 0 for q in live if q != p), "No opponent can respond to a raise.")
             chips = a.value - street[p]
         elif a.kind == 'all_in':
             chips = remaining[p]
-            if chips > due:
-                require(any(remaining[q] > 0 for q in live if q != p),
-                        "No opponent can respond to a raise; use Call.")
         else:
             raise GameError(f"Unknown action: {a.kind}.")
+
+        new_bet = street[p] + chips
+        if new_bet > target:
+            maximum = _effective_max_raise_to(p, remaining, street, live)
+            require(maximum > target, "No opponent can respond to a raise; use Call.")
+            require(_raise_reopened(p, acted, street, target, last_full_raise),
+                    "A short all-in has not reopened betting for this player; use Call or Fold.")
+            require(new_bet <= maximum, f"Maximum raise-to amount is {maximum:,}.")
+            increment = new_bet - target
+            # A true all-in or the house-rule effective maximum may be short.
+            # A short raise never reduces the next full raise increment.
+            require(increment >= last_full_raise or new_bet == maximum,
+                    f"Minimum raise-to amount is {target + last_full_raise:,}.")
+            if increment >= last_full_raise:
+                last_full_raise = increment
+
         remaining[p] -= chips
-        street[p] += chips
+        street[p] = new_bet
         contributions[p] += chips
-    return HandView(remaining, contributions, street, frozenset(folded), street_no)
+        acted.add(p)
+    return HandView(remaining, contributions, street, frozenset(folded), street_no,
+                    last_full_raise, frozenset(acted))
 
 
 def replace_actions(game: Game, actions: Iterable[Action]) -> Game:

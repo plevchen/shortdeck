@@ -196,6 +196,93 @@ class GameTests(unittest.TestCase):
         self.assertEqual(hand_view(g).contributions, {'A': 3100, 'B': 2100})
         self.assertEqual(hand_view(g).to_call('B'), 1000)
 
+    def test_minimum_raise_uses_ante_and_last_full_increment(self):
+        g = start_hand(set_ante(game_with(10000, 10000, 10000), 300))
+        self.assertEqual(hand_view(g).min_raise_to, 300)
+        with self.assertRaisesRegex(GameError, 'Minimum raise-to amount is 300'):
+            act(g, Action('raise_to', 'A', 100))
+        g = act(g, Action('raise_to', 'A', 1000))
+        self.assertEqual(hand_view(g).min_raise_to, 2000)
+        with self.assertRaisesRegex(GameError, 'Minimum raise-to amount is 2,000'):
+            act(g, Action('raise_to', 'B', 1100))
+        g = act(g, Action('raise_to', 'B', 2500))
+        self.assertEqual(hand_view(g).last_full_raise, 1500)
+        self.assertEqual(hand_view(g).min_raise_to, 4000)
+        g = act(g, Action('raise_to', 'C', 4000))
+        self.assertEqual(hand_view(g).min_raise_to, 5500)
+        g = act(act(g, Action('call', 'A')), Action('call', 'B'))
+        g = act(g, Action('next_street'))
+        self.assertEqual(hand_view(g).min_raise_to, 300)
+        self.assertTrue(hand_view(g).raise_reopened('A'))
+
+    def test_short_all_in_preserves_full_increment_and_raise_rights(self):
+        g = start_hand(game_with(10000, 1500, 10000, 3500))
+        g = act(g, Action('raise_to', 'A', 1000))
+        g = act(g, Action('all_in', 'B'))  # 1,400, short increment of 400.
+        view = hand_view(g)
+        self.assertEqual(view.last_full_raise, 1000)
+        self.assertEqual(view.min_raise_to, 2400)
+        self.assertFalse(view.raise_reopened('A'))
+        self.assertTrue(view.raise_reopened('C'))
+        with self.assertRaisesRegex(GameError, 'not reopened'):
+            act(g, Action('raise_to', 'A', 2400))
+        with self.assertRaisesRegex(GameError, 'Minimum raise-to amount is 2,400'):
+            act(g, Action('raise_to', 'C', 1500))
+        g = act(g, Action('raise_to', 'C', 2400))
+        self.assertTrue(hand_view(g).raise_reopened('A'))
+        self.assertEqual(hand_view(g).min_raise_to, 3400)
+
+    def test_cumulative_short_all_ins_reopen_betting(self):
+        g = start_hand(game_with(10000, 1500, 2100, 11400))
+        g = act(g, Action('raise_to', 'A', 1000))
+        g = act(g, Action('all_in', 'B'))
+        g = act(g, Action('all_in', 'C'))  # 2,000; cumulative increase 1,000.
+        view = hand_view(g)
+        self.assertTrue(view.raise_reopened('A'))
+        self.assertEqual(view.min_raise_to, 3000)
+        g = act(g, Action('raise_to', 'A', 3000))
+        self.assertEqual(hand_view(g).last_full_raise, 1000)
+
+    def test_effective_max_short_raise_preserves_larger_stack(self):
+        g = start_hand(game_with(1500, 8500))
+        g = act(g, Action('raise_to', 'A', 1000))
+        view = hand_view(g)
+        self.assertEqual(view.min_raise_to, 2000)
+        self.assertEqual(view.effective_max_raise_to('B'), 1400)
+        with self.assertRaisesRegex(GameError, 'Minimum raise-to amount is 2,000'):
+            act(g, Action('raise_to', 'B', 1100))
+        with self.assertRaisesRegex(GameError, 'Maximum raise-to amount is 1,400'):
+            act(g, Action('all_in', 'B'))
+        g = act(g, Action('raise_to', 'B', 1400))  # Capped All-in shortcut.
+        view = hand_view(g)
+        self.assertEqual(view.remaining['B'], 7000)
+        self.assertEqual(view.min_raise_to, 2400)
+        self.assertEqual(view.to_call('A'), 400)
+        g = act(g, Action('call', 'A'))
+        self.assertEqual(hand_view(g).remaining['A'], 0)
+        g, _ = settle_hand(g, {'B': 1}, seed=1)
+        self.assertEqual([p.balance for p in g.players], [0, 10000])
+
+    def test_effective_max_ignores_folded_and_departed_players(self):
+        g = leave_player(game_with(13000, 10000, 2000, 20000), 'D')
+        g = start_hand(g)
+        self.assertEqual(hand_view(g).effective_max_raise_to('A'), 9900)
+        g = act(g, Action('fold', 'B'))
+        self.assertEqual(hand_view(g).effective_max_raise_to('A'), 1900)
+        with self.assertRaisesRegex(GameError, 'Maximum raise-to amount is 1,900'):
+            act(g, Action('raise_to', 'A', 2000))
+        g = act(g, Action('raise_to', 'A', 1900))
+        self.assertEqual(hand_view(g).effective_max_raise_to('C'), 1900)
+        self.assertEqual(hand_view(g).to_call('C'), 1900)
+
+    def test_edit_rejects_new_minimum_violation(self):
+        g = start_hand(game_with(10000, 10000))
+        g = act(g, Action('raise_to', 'A', 1000))
+        g = act(g, Action('raise_to', 'B', 2000))
+        with self.assertRaisesRegex(GameError, 'Minimum raise-to amount is 2,400'):
+            edit_action(g, 0, Action('raise_to', 'A', 1200))
+        self.assertEqual(hand_view(g).current_bet, 2000)
+
     def test_all_in_short_call(self):
         g = start_hand(game_with(5000, 15000, 15000))
         g = act(g, Action('raise_to', 'B', 10000))
@@ -370,7 +457,7 @@ class GameTests(unittest.TestCase):
                 can_bet = [p for p in live if v.remaining[p] > 0]
                 if len(can_bet) >= 2:
                     bettor = rng.choice(can_bet)
-                    bet = rng.randint(1, v.remaining[bettor]//100)*100
+                    bet = rng.randint(1, v.effective_max_raise_to(bettor)//100)*100
                     g = act(g, Action('raise_to', bettor, bet))
                     for p in can_bet:
                         if p != bettor:

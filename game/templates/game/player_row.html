@@ -42,7 +42,7 @@
                             <input type="hidden" name="kind" value="raise_to">
                             <input data-1p-ignore autocomplete="off" type="number" name="amount"
                                 class="w-20 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 outline-none focus:border-[#43AEFF] focus:ring-2 focus:ring-sky-100"
-                                aria-label="Raise to total for {{ r.name }}" title="Total bet for this street (maximum {{ r.max_raise }})"
+                                aria-label="Raise to total for {{ r.name }}" title="Total bet for this street (minimum {{ r.suggested_raise }}, maximum {{ r.max_raise }})"
                                 min="{{ r.suggested_raise }}" max="{{ r.max_raise }}" step="100" value="{{ r.suggested_raise }}" required>
                             <button type="submit" class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-gray-300 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500">
                                 {% include 'game/icon.html' with icon='raise' %} Raise
@@ -60,8 +60,7 @@
                                 <input type="hidden" name="amount" value="{{ r.max_raise }}">
                             {% endif %}
 
-                            <button type="submit" name="kind"
-                                    value="{% if r.all_in_capped %}raise_to{% else %}all_in{% endif %}"
+                            <button type="submit" name="kind" value="{% if r.all_in_capped %}raise_to{% else %}all_in{% endif %}"
                                     title="Maximum raise to {{ r.max_raise }}"
                                     class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-gray-300 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500">
                                 {% include 'game/icon.html' with icon='all_in' %} All-in

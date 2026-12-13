@@ -194,19 +194,15 @@ def context(session, tab, error='', notice=''):
         
         r['to_call'] = h.to_call(pid) if r['live'] else 0
         own_max = h.max_raise_to(pid) if r['live'] else 0
-        opponent_max = max(
-            (h.max_raise_to(q) for q in h.live
-            if q != pid and h.remaining[q] > 0),
-            default=0,
-        ) if r['can_act'] else 0
+        r['max_raise'] = h.effective_max_raise_to(pid) if r['can_act'] else 0
+        r['suggested_raise'] = h.min_raise_to if h else 0
+        raise_open = r['can_act'] and h.raise_reopened(pid)
+        r['can_raise'] = bool(raise_open and r['max_raise'] >= r['suggested_raise'])
+        # All-in also allows a short raise up to the effective maximum.
+        # If it would merely call, the existing Call button is sufficient.
+        r['can_all_in'] = bool(raise_open and r['max_raise'] > h.current_bet)
+        r['all_in_capped'] = r['can_all_in'] and own_max > r['max_raise']
 
-        r['max_raise'] = min(own_max, opponent_max)
-        r['suggested_raise'] = h.current_bet + c.CHIP if h else 0
-        r['can_raise'] = bool(r['can_act'] and r['max_raise'] >= r['suggested_raise'])
-        r['can_all_in'] = r['can_raise']
-        r['all_in_capped'] = own_max > r['max_raise']
-        
-        
         r['street_bet'] = h.street_bets.get(pid, 0) if h else 0
         r['limit'] = c.buy_in_limit(g, pid) if not finished and not h and r['active'] else 0
         r['unlimited'] = r['limit'] is None

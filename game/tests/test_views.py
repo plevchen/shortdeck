@@ -197,6 +197,64 @@ class GameViewsTests(TestCase):
         self.s.refresh_from_db()
         self.assertEqual(self.s.last_receipt['seed'],seed)
 
+    def test_minimum_reraise_input_and_server_validation(self):
+        a, b, cc = self.roster()
+        self.post('start')
+        response = self.post('action', kind='raise_to', player=a, amount=1000)
+        rows = {r['id']: r for r in response.context['rows']}
+        self.assertEqual(rows[b]['suggested_raise'], 2000)
+        self.assertContains(response, 'min="2000" max="4900"')
+        before = self.game()
+        response = self.post('action', kind='raise_to', player=b, amount=1100)
+        self.assertContains(response, 'Minimum raise-to amount is 2,000')
+        self.assertEqual(self.game(), before)
+        response = self.post('action', kind='raise_to', player=b, amount=2500)
+        rows = {r['id']: r for r in response.context['rows']}
+        self.assertEqual(rows[a]['suggested_raise'], 4000)
+        self.assertTrue(rows[a]['can_raise'])
+
+    def test_short_all_in_and_capped_short_raise_controls(self):
+        g = c.Game(players=(c.Player('A', 'A', 1500, 5000),
+                            c.Player('B', 'B', 8500, 5000)))
+        g = c.act(c.start_hand(g), c.Action('raise_to', 'A', 1000))
+        self.s.state = encode(g)
+        self.s.save(update_fields=['state'])
+        page = self.client.get(reverse('home', args=[self.s.pk]))
+        b = next(r for r in page.context['rows'] if r['id'] == 'B')
+        self.assertEqual(b['suggested_raise'], 2000)
+        self.assertEqual(b['max_raise'], 1400)
+        self.assertFalse(b['can_raise'])
+        self.assertTrue(b['can_all_in'])
+        self.assertTrue(b['all_in_capped'])
+        self.assertContains(page, 'name="amount" value="1400"')
+        response = self.post('action', kind='raise_to', player='B', amount=1400)
+        self.assertEqual(c.hand_view(self.game()).remaining['B'], 7000)
+        a = next(r for r in response.context['rows'] if r['id'] == 'A')
+        self.assertFalse(a['can_raise'])
+        self.assertFalse(a['can_all_in'])
+        self.assertEqual(a['to_call'], 400)
+
+    def test_short_all_in_restricts_only_players_who_already_acted(self):
+        g = c.Game(players=(c.Player('A', 'A', 10000, 10000),
+                            c.Player('B', 'B', 1500, 5000),
+                            c.Player('C', 'C', 10000, 10000),
+                            c.Player('D', 'D', 3500)))
+        g = c.act(c.start_hand(g), c.Action('raise_to', 'A', 1000))
+        self.s.state = encode(g)
+        self.s.save(update_fields=['state'])
+        page = self.client.get(reverse('home', args=[self.s.pk]))
+        rows = {r['id']: r for r in page.context['rows']}
+        self.assertFalse(rows['B']['can_raise'])
+        self.assertTrue(rows['B']['can_all_in'])
+        self.assertFalse(rows['B']['all_in_capped'])
+        response = self.post('action', kind='all_in', player='B')
+        rows = {r['id']: r for r in response.context['rows']}
+        self.assertEqual(rows['C']['suggested_raise'], 2400)
+        self.assertFalse(rows['A']['can_raise'])
+        self.assertFalse(rows['A']['can_all_in'])
+        self.assertTrue(rows['C']['can_raise'])
+        self.assertEqual(rows['A']['to_call'], 400)
+
     def test_stale_write_and_invalid_bet(self):
         a,b,cc=self.roster()
         self.post('start')
