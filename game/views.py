@@ -191,11 +191,21 @@ def context(session, tab, error='', notice=''):
         r['live'] = bool(h and pid in h.live)
         r['folded'] = bool(h and pid in h.folded)
         r['can_act'] = bool(h and not g.hand.final and pid in h.live and h.remaining[pid] > 0 and len(h.live) > 1)
-        r['can_raise'] = bool(r['can_act'] and h.max_raise_to(pid) > h.current_bet and any(h.remaining[q] > 0 for q in h.live if q != pid))
+        
         r['to_call'] = h.to_call(pid) if r['live'] else 0
-        r['can_all_in'] = bool(r['can_act'] and (r['can_raise'] or r['to_call'] == r['balance']))
-        r['max_raise'] = h.max_raise_to(pid) if r['live'] else 0
-        r['suggested_raise'] = (h.current_bet + c.CHIP) if h else 0
+        own_max = h.max_raise_to(pid) if r['live'] else 0
+        opponent_max = max(
+            (h.max_raise_to(q) for q in h.live
+            if q != pid and h.remaining[q] > 0),
+            default=0,
+        ) if r['can_act'] else 0
+
+        r['max_raise'] = min(own_max, opponent_max)
+        r['suggested_raise'] = h.current_bet + c.CHIP if h else 0
+        r['can_raise'] = bool(r['can_act'] and r['max_raise'] >= r['suggested_raise'])
+        r['can_all_in'] = bool(r['can_raise'] and own_max <= opponent_max)
+        
+        
         r['street_bet'] = h.street_bets.get(pid, 0) if h else 0
         r['limit'] = c.buy_in_limit(g, pid) if not finished and not h and r['active'] else 0
         r['unlimited'] = r['limit'] is None

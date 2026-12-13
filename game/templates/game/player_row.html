@@ -32,32 +32,38 @@
                     </button>
                 {% endif %}
             </form>
-            <div class="flex flex-wrap items-center gap-1.5">
-                {% if r.can_raise %}
-                    <form method="post" action="{{ change_url }}" class="flex items-center gap-1.5">
-                        {% include 'game/hidden.html' %}
-                        <input type="hidden" name="op" value="action">
-                        <input type="hidden" name="player" value="{{ r.id }}">
-                        <input type="hidden" name="kind" value="raise_to">
-                        <input data-1p-ignore autocomplete="off" type="number" name="amount"
-                               class="w-20 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 outline-none focus:border-[#43AEFF] focus:ring-2 focus:ring-sky-100"
-                               aria-label="Raise to total for {{ r.name }}" title="Total bet for this street (maximum {{ r.max_raise }})"
-                               min="{{ r.suggested_raise }}" max="{{ r.max_raise }}" step="100" value="{{ r.suggested_raise }}" required>
-                        <button type="submit" class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-gray-300 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500">
-                            {% include 'game/icon.html' with icon='raise' %} Raise
-                        </button>
-                    </form>
-                {% endif %}
-                <form method="post" action="{{ change_url }}">
-                    {% include 'game/hidden.html' %}
-                    <input type="hidden" name="op" value="action">
-                    <input type="hidden" name="player" value="{{ r.id }}">
-                    <button type="submit" name="kind" value="all_in" {% if not r.can_all_in %}disabled{% endif %}
-                            class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-gray-300 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500 disabled:cursor-not-allowed disabled:opacity-40">
-                        {% include 'game/icon.html' with icon='all_in' %} All-in
-                    </button>
-                </form>
-            </div>
+            {% if r.can_raise or r.can_all_in %}
+                <div class="flex flex-wrap items-center gap-1.5">
+                    {% if r.can_raise %}
+                        <form method="post" action="{{ change_url }}" class="flex items-center gap-1.5">
+                            {% include 'game/hidden.html' %}
+                            <input type="hidden" name="op" value="action">
+                            <input type="hidden" name="player" value="{{ r.id }}">
+                            <input type="hidden" name="kind" value="raise_to">
+                            <input data-1p-ignore autocomplete="off" type="number" name="amount"
+                                class="w-20 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 outline-none focus:border-[#43AEFF] focus:ring-2 focus:ring-sky-100"
+                                aria-label="Raise to total for {{ r.name }}" title="Total bet for this street (maximum {{ r.max_raise }})"
+                                min="{{ r.suggested_raise }}" max="{{ r.max_raise }}" step="100" value="{{ r.suggested_raise }}" required>
+                            <button type="submit" class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-gray-300 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500">
+                                {% include 'game/icon.html' with icon='raise' %} Raise
+                            </button>
+                        </form>
+                    {% endif %}
+
+                    {% if r.can_all_in %}
+                        <form method="post" action="{{ change_url }}">
+                            {% include 'game/hidden.html' %}
+                            <input type="hidden" name="op" value="action">
+                            <input type="hidden" name="player" value="{{ r.id }}">
+                            <button type="submit" name="kind" value="all_in"
+                                    class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-gray-300 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500">
+                                {% include 'game/icon.html' with icon='all_in' %} All-in
+                            </button>
+                        </form>
+                    {% endif %}
+
+                </div>
+            {% endif %}
         </div>
     {% elif r.action_status %}
         <div class="flex items-center justify-center gap-3">
