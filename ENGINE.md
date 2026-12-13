@@ -1,4 +1,4 @@
-# PokerChips calculation engine
+# ShortDeck calculation engine
 
 Standalone Python 3.10+; no Django, external dependencies, network or database.
 

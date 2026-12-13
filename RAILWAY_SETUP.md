@@ -1,4 +1,4 @@
-# Deploy PokerChips on Railway Free
+# Deploy ShortDeck on Railway Free
 
 ## 1. Apply these files to your existing shortdeck project
 

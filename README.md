@@ -1,4 +1,4 @@
-# PokerChips — local Django scorekeeper
+# ShortDeck — local Django scorekeeper
 
 A manual friendly-game scorekeeper for a laptop connected to a TV. Django 5.2, SQLite, HTMX 2, Tailwind CSS 4 Play CDN, SortableJS and Plotly. No Node.js, npm, frontend build or deployment required. Python 3.10+ (3.12 or 3.13 recommended).
 

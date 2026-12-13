@@ -1,4 +1,4 @@
-"""PokerChips: immutable, standard-library-only calculation engine.
+"""ShortDeck: immutable, standard-library-only calculation engine.
 
 Balances are integer chip amounts. No database, I/O or global random state.
 The operator supplies a settlement seed; save it with the completed hand.
