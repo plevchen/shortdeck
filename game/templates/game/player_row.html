@@ -92,7 +92,7 @@
                         {% include 'game/icon.html' with icon='check' %} Save
                     </button>
                     <button type="button" data-buyin-cancel class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500">
-                        Cancel
+                        {% include 'game/icon.html' with icon='arrow-uturn-left' %} Cancel
                     </button>
                 </div>
                 <p id="buyin-error-{{ r.id }}" data-buyin-error role="alert"

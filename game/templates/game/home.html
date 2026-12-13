@@ -14,7 +14,10 @@
 {% if not g.hand %}
 {% if not finished %}
 <form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}
-<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA]" name="op" value="start" {% if not can_start %}disabled{% endif %}>Start hand</button>
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA]" name="op" value="start" {% if not can_start %}disabled{% endif %}>
+    {% include 'game/icon.html' with icon='bolt' %}
+        Start hand
+</button>
 </form>
 <form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}
 <button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="start_final" {% if not can_final %}disabled{% endif %}>
@@ -62,7 +65,8 @@
         <form method="post" action="{{ change_url }}" class="mt-3 flex flex-wrap items-center gap-3">
             {% include 'game/hidden.html' %}
             <button type="button" data-hand-cancel-dismiss
-                    class="cursor-pointer rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                {% include 'game/icon.html' with icon='document-check' %}
                 Keep hand
             </button>
             <button type="submit" name="op" value="cancel"
@@ -215,7 +219,8 @@
             {% endif %}
             <div class="mt-3 flex justify-center">
                 <button name="op" value="settle"
-                        class="inline-flex w-fit cursor-pointer items-center justify-center rounded-full bg-[#43AEFF] px-7 py-2.5 text-lg font-medium text-white shadow-sm 2xl:text-xl transition-colors hover:bg-[#319BEA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#43AEFF]">
+                        class="inline-flex w-fit cursor-pointer items-center justify-center gap-2 [&>svg]:size-5 2xl:[&>svg]:size-6 rounded-full bg-[#43AEFF] px-7 py-2.5 text-lg font-medium text-white shadow-sm 2xl:text-xl transition-colors hover:bg-[#319BEA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#43AEFF]">
+                    {% include 'game/icon.html' with icon='clipboard-document-list' %}
                     Settle and record hand
                 </button>
             </div>
