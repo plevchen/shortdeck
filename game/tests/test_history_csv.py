@@ -37,11 +37,22 @@ class HistoryCSVTests(unittest.TestCase):
         rows = list(csv.reader(io.StringIO(ledger_csv(hand_ledger(history, game)).decode('utf-8-sig'))))
         self.assertEqual(rows[:7], [
             ['Hand 1', 'ABC', 'B'], ['Initial', '5000', '5000'],
-            ['Bets', '5000', '5000'], ['Actions', 'Lost', 'Won 1'],
+            ['Bets', '5000', '5000'], ['Actions', 'Lost', 'Won'],
             ['Result', '0', '10000'], ['Buy-ins after', '5000', '0'], ['', '', ''],
         ])
         self.assertEqual(rows[7], ['Hand 2', 'ABC', 'B'])
         self.assertEqual(rows[8], ['Initial', '5000', '10000'])
+        self.assertEqual(rows[10], ['Actions', 'Folded', 'Won'])
+
+    def test_multiple_winner_labels(self):
+        game = c.Game()
+        for pid in ('a', 'b', 'c'):
+            game = c.add_player(game, pid, pid)
+        game = c.start_hand(c.initiate_game(game))
+        game, receipt = c.settle_hand(game, {'a': 1, 'b': 1}, seed=1)
+        history = [snapshot(game, 'hand', receipt=receipt)]
+        rows = list(csv.reader(io.StringIO(ledger_csv(hand_ledger(history, game)).decode('utf-8-sig'))))
+        self.assertEqual(rows[3], ['Actions', 'Won 1', 'Won 1', 'Lost'])
 
     def test_replace_and_renumber(self):
         game, history = self.sample()

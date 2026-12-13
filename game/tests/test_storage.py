@@ -31,7 +31,7 @@ class StorageTests(unittest.TestCase):
         ledger = hand_ledger([snapshot(after,'hand',receipt=receipt)],after)
         cell = ledger['hands'][0]['cells'][1]
         self.assertEqual((cell['initial'],cell['bet'],cell['result'],cell['status']),
-                         (3500,3500,5000,'Won 1'))
+                         (3500,3500,5000,'Won'))
         # Old receipts must not reinterpret the participants retroactively.
         old = c.Game(players=(c.Player('A','A',6500,5000),
                               c.Player('B','B',6000,5000),
@@ -158,7 +158,7 @@ class StorageTests(unittest.TestCase):
         self.assertEqual([p['initial'] for p in first['cells']], [5000]*5+[None])
         self.assertEqual([p['bet'] for p in first['cells']], [100,1000,1000,1000,100,None])
         self.assertEqual([p['result'] for p in first['cells']], [4900,7200,4000,4000,4900,None])
-        self.assertEqual([p['status'] for p in first['cells']], ['Folded','Won 1','Lost','Lost','Folded','—'])
+        self.assertEqual([p['status'] for p in first['cells']], ['Folded','Won','Lost','Lost','Folded','—'])
         self.assertEqual([p['result'] for p in second['cells']], [0,4100,12200,3900,4800,None])
         self.assertEqual([p['status'] for p in second['cells']], ['Lost','Won 2','Won 1','Folded','Folded','—'])
         self.assertEqual([p['buyin'] for p in second['cells']], [5000,0,0,0,0,5000])
@@ -179,6 +179,26 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(ledger['hands'][0]['cells'][1]['status'],'Won')
         self.assertTrue(ledger['hands'][1]['final'])
         self.assertEqual(sum(p['result'] for p in ledger['hands'][1]['cells']),10000)
+
+    def test_ledger_winner_labels_with_ties_and_unranked_side_pot(self):
+        g = c.Game(players=(c.Player('A', 'A', 3000, 5000),
+                            c.Player('B', 'B', 6000, 5000),
+                            c.Player('C', 'C', 6000, 5000)))
+        opened = c.start_hand(g)
+        for kind, pid, value in [('raise_to', 'B', 3900),
+                                 ('all_in', 'A', None),
+                                 ('call', 'C', None),
+                                 ('next_street', None, None),
+                                 ('fold', 'C', None)]:
+            opened = c.act(opened, c.Action(kind, pid, value))
+        for ranks, expected in [({'A': 1}, ['Won 1', 'Won 2', 'Folded']),
+                                ({'A': 1, 'B': 1}, ['Won 1', 'Won 1', 'Folded']),
+                                ({'A': 2, 'B': 1}, ['Lost', 'Won', 'Folded'])]:
+            with self.subTest(ranks=ranks):
+                after, receipt = c.settle_hand(opened, ranks, seed=1)
+                ledger = hand_ledger([snapshot(after, 'hand', receipt=receipt)], after)
+                self.assertEqual([cell['status'] for cell in ledger['hands'][0]['cells']],
+                                 expected)
 
     def test_ledger_missing_receipt_not_invented(self):
         self.assertEqual(hand_ledger([{'kind':'hand','hand':1,'players':{}}],c.Game())['hands'],

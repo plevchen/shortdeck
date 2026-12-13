@@ -88,6 +88,8 @@ def hand_ledger(history, game):
         after = {p.id: retained_stack(p) for p in receipt.after.players}
         ranks = dict(receipt.ranks)
         winnings = dict(receipt.settlement.winnings)
+        winner_count = sum(amount > 0 for amount in winnings.values())
+        unranked_winner_rank = max(ranks.values(), default=0) + 1
         refunds = dict(receipt.settlement.refunds)
         cells = []
         for pid in order:
@@ -98,7 +100,10 @@ def hand_ledger(history, game):
             elif pid in view.folded:
                 status = 'Folded'
             elif won > 0:
-                status = f'Won {ranks[pid]}' if pid in ranks else 'Won'
+                status = (
+                    'Won' if winner_count == 1
+                    else f'Won {ranks.get(pid, unranked_winner_rank)}'
+                )
             else:
                 status = 'Lost'
             # A buy-in by a player who joined after this hand still belongs here.
