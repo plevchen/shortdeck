@@ -23,7 +23,12 @@
                 {% if r.to_call %}
                     <button type="submit" name="kind" value="call"
                             class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-gray-300 bg-white px-2.5 py-1.5 text-base font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500">
-                        {% include 'game/icon.html' with icon='check' %} Call <span data-chips>{{ r.to_call }}</span>
+                        {% if r.to_call == r.balance %}
+                            {% include 'game/icon.html' with icon='all_in' %} All-in
+                        {% else %}
+                            {% include 'game/icon.html' with icon='check' %} Call
+                        {% endif %}
+<span data-chips>{{ r.to_call }}</span>
                     </button>
                 {% else %}
                     <button type="submit" name="kind" value="check"
