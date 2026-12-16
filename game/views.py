@@ -226,6 +226,8 @@ def context(session, tab, error='', notice=''):
             if latest:
                 index, action = latest
                 r['edit_action'] = {'index': index, 'kind': action.kind, 'value': action.value}
+                r['action_edit_kind'] = action.kind
+                r['action_edit_value'] = action.value
             r['show_actions'] = r['can_act'] and not r['action_status']
     actions = [{'index': i, 'action': a, 'name': names.get(a.player, 'Table')} for i, a in enumerate(g.hand.actions)] if g.hand else []
     pots = [{'kind': p.kind, 'amount': p.amount, 'awards': [(names.get(pid, pid), v) for pid, v in p.awards]} for p in receipt.settlement.pots] if receipt else []
@@ -246,7 +248,7 @@ def context(session, tab, error='', notice=''):
 
 def respond(request, session, tab, error='', notice='', settlement_error='',
             rank_values=None, missing_rank_ids=(), initiation_error='', buyin_error=None,
-            invalid_rank_ids=()):
+            invalid_rank_ids=(), action_edit_error=None):
     template = (
         'game/workspace.html'
         if request.headers.get('HX-Request') == 'true'
@@ -273,6 +275,19 @@ def respond(request, session, tab, error='', notice='', settlement_error='',
         ):
             row['buyin_error'] = message
             row['buyin_value'] = value
+            ctx['error'] = ''
+        else:
+            ctx['error'] = message
+    if action_edit_error:
+        index, kind, value, message = action_edit_error
+        row = next((r for r in ctx['rows']
+                    if r['action_status'] and r['edit_action']
+                    and r['edit_action']['index'] == index), None)
+        if tab == 'home' and row:
+            if kind in ('fold', 'check', 'call', 'raise_to', 'all_in'):
+                row['action_edit_kind'] = kind
+            row['action_edit_value'] = value
+            row['action_edit_error'] = message
             ctx['error'] = ''
         else:
             ctx['error'] = message
@@ -430,7 +445,17 @@ def change(request, pk, tab):
         elif op == 'action':
             g = c.act(g, action_from(d))
         elif op == 'edit':
-            g = c.edit_action(g, integer(d, 'index'), action_from(d))
+            index = integer(d, 'index')
+            try:
+                g = c.edit_action(g, index, action_from(d))
+            except c.GameError as e:
+                if tab != 'home':
+                    raise
+                # A rejected correction has no side effects. Reopen its
+                # inline editor with the attempted values and replay error.
+                return respond(request, session, tab, action_edit_error=(
+                    index, d.get('kind', ''), d.get('amount', ''), str(e)
+                ))
         elif op == 'delete_action':
             g = c.edit_action(g, integer(d, 'index'), None)
         elif op == 'undo_action':

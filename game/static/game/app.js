@@ -310,6 +310,7 @@
 
   function init() {
     syncPlotToggle();
+    document.querySelectorAll('[data-home-action-form]').forEach(syncHomeActionAmount);
 
     if (window.htmx) {
       htmx.config.scrollIntoViewOnBoost = false;
@@ -580,6 +581,45 @@
       observeChart();
       renderChart();
     }
+  });
+
+  // Inline Home action corrections. The amount is relevant only to Raise.
+  function syncHomeActionAmount(form) {
+    const raise = form.elements.kind.value === 'raise_to';
+    const amount = form.elements.amount;
+    form.querySelector('[data-home-action-amount]').hidden = !raise;
+    amount.disabled = !raise;
+    amount.required = raise;
+  }
+
+  function cancelHomeActionEdit(editor) {
+    const form = editor.querySelector('[data-home-action-form]');
+    form.elements.kind.value = form.dataset.originalKind;
+    form.elements.amount.value = form.dataset.originalAmount;
+    form.querySelector('[data-home-action-error]').hidden = true;
+    syncHomeActionAmount(form);
+    editor.open = false;
+    editor.querySelector('summary').focus({preventScroll: true});
+  }
+
+  document.addEventListener('change', event => {
+    const form = event.target.closest('[data-home-action-form]');
+    if (form && event.target.name === 'kind') syncHomeActionAmount(form);
+  });
+
+  document.addEventListener('click', event => {
+    const cancel = event.target.closest('[data-home-action-cancel]');
+    if (!cancel) return;
+    const editor = cancel.closest('[data-home-action-editor]');
+    if (editor) cancelHomeActionEdit(editor);
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const editor = event.target.closest('[data-home-action-editor]');
+    if (!editor || !editor.open) return;
+    event.preventDefault();
+    cancelHomeActionEdit(editor);
   });
 
   // Inline player renaming; delegated events survive HTMX workspace swaps.

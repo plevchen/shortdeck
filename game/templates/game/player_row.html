@@ -28,7 +28,7 @@
                         {% else %}
                             {% include 'game/icon.html' with icon='check' %} Call
                         {% endif %}
-<span data-chips>{{ r.to_call }}</span>
+                        <span data-chips>{{ r.to_call }}</span>
                     </button>
                 {% else %}
                     <button type="submit" name="kind" value="check"
@@ -78,15 +78,52 @@
             {% endif %}
         </div>
     {% elif r.action_status %}
-        <div class="flex items-center justify-center gap-3">
-            <span class="text-xl font-medium 2xl:text-2xl {% if r.action_status == 'Raised' %}text-[#43AEFF]{% else %}text-gray-900{% endif %} {% if r.folded %}line-through decoration-gray-500{% endif %}">{{ r.action_status }}{% if r.action_status == 'Raised' %} <span data-chips>{{ r.street_bet }}</span>{% endif %}</span>
-            {% if r.edit_action %}
-                <a href="{% url 'history' session.pk %}?edit={{ r.edit_action.index }}#action-editor-{{ r.edit_action.index }}" hx-boost="false" title="Edit {{ r.name }}'s action" aria-label="Edit {{ r.name }}'s action"
-                        class="inline-flex cursor-pointer items-center justify-center rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-[#43AEFF] focus-visible:outline-2 focus-visible:outline-[#43AEFF]">
-                    {% include 'game/icon.html' with icon='edit' %}
-                </a>
-            {% endif %}
-        </div>
+        {% if r.edit_action %}
+            <details data-home-action-editor class="group text-center" {% if r.action_edit_error %}open{% endif %}>
+                <summary class="flex cursor-pointer list-none items-center justify-center gap-3 group-open:hidden [&::-webkit-details-marker]:hidden" title="Edit {{ r.name }}'s action">
+                    <span class="text-xl font-medium 2xl:text-2xl {% if r.action_status == 'Raised' %}text-[#43AEFF]{% else %}text-gray-900{% endif %} {% if r.folded %}line-through decoration-gray-500{% endif %}">{{ r.action_status }}{% if r.action_status == 'Raised' %} <span data-chips>{{ r.street_bet }}</span>{% endif %}</span>
+                    <span class="inline-flex items-center justify-center rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-[#43AEFF]">
+                        {% include 'game/icon.html' with icon='edit' %}
+                        <span class="sr-only">Edit {{ r.name }}'s action</span>
+                    </span>
+                </summary>
+                <form method="post" action="{{ change_url }}" data-home-action-form
+                      data-original-kind="{{ r.edit_action.kind }}" data-original-amount="{{ r.edit_action.value|default_if_none:'' }}"
+                      class="flex flex-col items-center gap-2">
+                    {% include 'game/hidden.html' %}
+                    <input type="hidden" name="op" value="edit">
+                    <input type="hidden" name="index" value="{{ r.edit_action.index }}">
+                    <input type="hidden" name="player" value="{{ r.id }}">
+                    <div class="flex flex-wrap items-center justify-center gap-2">
+                        <select data-1p-ignore autocomplete="off" name="kind" aria-label="Corrected action for {{ r.name }}"
+                                class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-base text-gray-900 outline-none focus:border-[#43AEFF] focus:ring-2 focus:ring-sky-100">
+                            <option value="fold" {% if r.action_edit_kind == 'fold' %}selected{% endif %}>Fold</option>
+                            <option value="check" {% if r.action_edit_kind == 'check' %}selected{% endif %}>Check</option>
+                            <option value="call" {% if r.action_edit_kind == 'call' %}selected{% endif %}>Call</option>
+                            <option value="raise_to" {% if r.action_edit_kind == 'raise_to' %}selected{% endif %}>Raise</option>
+                            <option value="all_in" {% if r.action_edit_kind == 'all_in' %}selected{% endif %}>All-in</option>
+                        </select>
+                        <div data-home-action-amount>
+                            <input data-1p-ignore autocomplete="off" type="number" name="amount" min="100" step="100"
+                                   value="{{ r.action_edit_value|default_if_none:'' }}"
+                                   aria-label="Corrected raise-to total for {{ r.name }}" placeholder="Raise to"
+                                   class="w-28 rounded-lg border border-gray-300 bg-white px-3 py-2 text-base text-gray-900 outline-none focus:border-[#43AEFF] focus:ring-2 focus:ring-sky-100">
+                        </div>
+                        <button type="submit" class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#43AEFF] bg-white px-4 py-2 text-base font-medium text-[#43AEFF] hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-[#43AEFF]">
+                            {% include 'game/icon.html' with icon='check' %} Save
+                        </button>
+                        <button type="button" data-home-action-cancel class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-300 bg-white px-4 py-2 text-base font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500">
+                            {% include 'game/icon.html' with icon='arrow-uturn-left' %} Cancel
+                        </button>
+                    </div>
+                    <p data-home-action-error role="alert" class="text-center text-sm font-medium text-red-700" {% if not r.action_edit_error %}hidden{% endif %}>{{ r.action_edit_error|default:'' }}</p>
+                </form>
+            </details>
+        {% else %}
+            <div class="flex items-center justify-center">
+                <span class="text-xl font-medium 2xl:text-2xl {% if r.action_status == 'Raised' %}text-[#43AEFF]{% else %}text-gray-900{% endif %} {% if r.folded %}line-through decoration-gray-500{% endif %}">{{ r.action_status }}{% if r.action_status == 'Raised' %} <span data-chips>{{ r.street_bet }}</span>{% endif %}</span>
+            </div>
+        {% endif %}
     {% elif not g.hand and r.buyin_edit %}
         <details class="group text-center" {% if r.buyin_error %}open{% endif %}>
             <summary class="inline-flex cursor-pointer list-none items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-base font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-gray-500 [&::-webkit-details-marker]:hidden group-open:hidden">
