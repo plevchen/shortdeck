@@ -1,7 +1,7 @@
 {% include 'game/action_history.html' %}
 
 <div class="space-y-10 py-3">
-    {% for hand in ledger.hands %}
+    {% for hand in ledger.hands reversed %}
         <section aria-label="Hand {{ hand.number }}">
             {% if hand.unavailable %}
                 <h2 class="text-xl font-semibold text-gray-900">Hand {{ hand.number }}</h2>
