@@ -22,7 +22,7 @@
     <script src="{% static 'game/htmx.js' %}" defer></script>
     <script src="{% static 'game/sortable.js' %}" defer></script>
     <script src="{% static 'game/plotly.js' %}" defer></script>
-    <script src="{% static 'game/app.js' %}?v=20261214-session-create1" defer></script>
+    <script src="{% static 'game/app.js' %}?v=20261216-net-chart-sticky-nav1" defer></script>
     <script src="{% static 'game/keepalive.js' %}?v=1" defer></script>
 
     <style>
@@ -32,6 +32,16 @@
 
         html[data-display-plot="off"] #game-layout {
             grid-template-columns: minmax(0, 1fr);
+        }
+
+        html {
+            scroll-padding-top: 10rem;
+        }
+
+        @media (min-width: 1280px) {
+            html {
+                scroll-padding-top: 5rem;
+            }
         }
 
         .htmx-request button {

@@ -10,15 +10,15 @@
     hx-sync="#workspace:drop"
     hx-push-url="false"
 >
-    <header class="bg-white" hx-boost="false">
+    <header class="sticky top-0 z-40 border-b border-gray-200 bg-white" hx-boost="false">
         <nav
-            class="mx-auto grid grid-cols-2 {% if tab == 'home' %}max-w-none{% else %}max-w-[1800px]{% endif %} items-center gap-x-4 gap-y-3 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-8"
+            class="mx-auto grid grid-cols-[minmax(0,1fr)_auto] {% if tab == 'home' %}max-w-none{% else %}max-w-[1800px]{% endif %} items-center gap-x-4 gap-y-3 px-4 py-3 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-8"
             aria-label="Main navigation"
         >
-            <div class="col-start-1 row-start-1 flex flex-wrap items-center gap-x-6 gap-y-2 lg:gap-x-8">
+            <div class="col-start-1 row-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-6 lg:gap-x-8">
                 <a
                     href="{% url 'home' session.pk %}"
-                    class="flex w-fit items-center gap-2 text-lg transition-colors hover:text-[#43AEFF]
+                    class="flex w-fit items-center gap-1.5 text-base transition-colors sm:gap-2 sm:text-lg hover:text-[#43AEFF]
                            {% if tab == 'home' %}
                                font-semibold text-[#43AEFF]
                            {% else %}
@@ -34,7 +34,7 @@
                         viewBox="0 0 24 24"
                         stroke-width="1.5"
                         stroke="currentColor"
-                        class="size-7"
+                        class="size-5 shrink-0 sm:size-7"
                         aria-hidden="true"
                     >
                         <path
@@ -49,12 +49,12 @@
 
                 <a
                     href="{% url 'history' session.pk %}"
-                    class="flex w-fit items-center gap-2 text-lg transition-colors hover:text-[#43AEFF]
+                    class="flex w-fit items-center gap-1.5 text-base transition-colors sm:gap-2 sm:text-lg hover:text-[#43AEFF]
                            {% if tab == 'history' %}font-semibold text-[#43AEFF]{% else %}text-gray-500{% endif %}"
                     {% if tab == 'history' %}aria-current="page"{% endif %}
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-                         stroke-width="1.5" stroke="currentColor" class="size-7 shrink-0" aria-hidden="true">
+                         stroke-width="1.5" stroke="currentColor" class="size-5 shrink-0 sm:size-7" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round"
                               d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3" />
                     </svg>
@@ -63,7 +63,7 @@
             </div>
 
             {% if tab == 'home' and g.hand and not finished %}
-                <div class="col-span-2 row-start-2 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 lg:col-span-1 lg:col-start-2 lg:row-start-1 xl:gap-x-16">
+                <div class="col-span-2 row-start-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-x-8 xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:gap-x-12">
                     <div class="flex items-baseline gap-3 whitespace-nowrap">
                         <span class="text-base font-medium text-gray-500 2xl:text-lg">
                             Current pot
@@ -82,7 +82,7 @@
 
             <a
                 href="{% url 'settings' session.pk %}"
-                class="col-start-2 row-start-1 flex w-fit items-center gap-2 justify-self-end text-lg lg:col-start-3 transition-colors hover:text-[#43AEFF]
+                class="col-start-2 row-start-1 flex w-fit items-center gap-1.5 justify-self-end text-base sm:gap-2 sm:text-lg xl:col-start-3 transition-colors hover:text-[#43AEFF]
                        {% if tab == 'settings' %}
                            font-semibold text-[#43AEFF]
                        {% else %}
@@ -98,7 +98,7 @@
                     viewBox="0 0 24 24"
                     stroke-width="1.5"
                     stroke="currentColor"
-                    class="size-7"
+                    class="size-5 shrink-0 sm:size-7"
                     aria-hidden="true"
                 >
                     <path

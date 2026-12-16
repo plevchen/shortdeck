@@ -1,6 +1,5 @@
 (() => {
   const palette = ['#2563eb','#16a34a','#ea580c','#9333ea','#0891b2','#be123c','#a16207','#475569','#db2777','#0f766e'];
-  let chartMode = 'net';
   let openHistoryHand = null;
   const number = new Intl.NumberFormat('en-US');
   let chartObserver = null;
@@ -37,181 +36,6 @@
     chartObserver.observe(plot);
   }
 
-  function niceYTick(range, minStep = 100, maxLabels = 10) {
-    const [low, high] = range;
-
-    const tickCount = step =>
-      Math.floor(high / step) - Math.ceil(low / step) + 1;
-
-    if (tickCount(minStep) <= maxLabels) return minStep;
-
-    let magnitude = 10 ** Math.floor(Math.log10(minStep));
-
-    while (true) {
-      for (const multiplier of [1, 2, 5]) {
-        const step = magnitude * multiplier;
-
-        if (step >= minStep && tickCount(step) <= maxLabels) {
-          return step;
-        }
-      }
-
-      magnitude *= 10;
-    }
-  }
-
-  function renderBuyInChart(plot, players, width, height) {
-    const fontFamily = 'system-ui, sans-serif';
-    const axisFontSize = width >= 600 ? 24 : width >= 440 ? 20 : 15;
-    const safe = s => String(s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-
-    // History stores completed hands: x=0 means before hand 1.
-    // Only actual buy-in events become bars; ordinary balance changes do not.
-    const groups = new Map();
-    let lastCompletedHand = 0;
-    const orderedPlayers = [...players].sort((a, b) => a.color_index - b.color_index);
-
-    for (const p of orderedPlayers) {
-      for (const point of p.points) {
-        lastCompletedHand = Math.max(lastCompletedHand, point.x);
-        if (!point.buyin || !Number.isFinite(point.amount) || point.amount <= 0) continue;
-
-        const hand = point.x + 1;
-        if (!groups.has(hand)) groups.set(hand, []);
-        groups.get(hand).push({
-          hand,
-          name: p.name,
-          amount: point.amount,
-          color: palette[p.color_index % palette.length]
-        });
-      }
-    }
-
-    const lastHand = Math.max(1, lastCompletedHand, ...groups.keys());
-    const maxGroupSize = Math.max(1, ...[...groups.values()].map(group => group.length));
-    const barWidth = Math.min(.32, .82 / maxGroupSize);
-    const spacing = barWidth * 1.16;
-    const bars = [];
-
-    // Center each group on its hand number. A single buy-in is centered too.
-    for (const [hand, group] of [...groups.entries()].sort((a, b) => a[0] - b[0])) {
-      group.forEach((event, i) => {
-        bars.push({
-          ...event,
-          x: hand + (i - (group.length - 1) / 2) * spacing
-        });
-      });
-    }
-
-    const buyInUnit = Number(plot.dataset.buyInUnit) || 5000;
-    const maxAmount = Math.max(buyInUnit, ...bars.map(bar => bar.amount));
-    const measure = document.createElement('canvas').getContext('2d');
-    function textWidth(text, size) {
-      if (!measure) return String(text).length * size * .62;
-      measure.font = `${size}px ${fontFamily}`;
-      return measure.measureText(String(text)).width;
-    }
-
-    const leftMargin = Math.min(Math.floor(width * .30),
-      Math.ceil(textWidth(number.format(Math.ceil(maxAmount * 1.25)), axisFontSize)) + 18);
-    const rightMargin = 14;
-    const plotWidth = Math.max(1, width - leftMargin - rightMargin);
-    const groupPixels = plotWidth / lastHand;
-    const labelSpace = groupPixels * spacing;
-    let labelFontSize = window.innerWidth >= 1536 ? 36 : 30;
-    const widestName = size => Math.max(0, ...bars.map(bar => textWidth(bar.name, size)));
-    while (labelFontSize > 10 && widestName(labelFontSize) + 4 > labelSpace) {
-      labelFontSize--;
-    }
-
-    const traces = bars.length ? [{
-      type: 'bar',
-      x: bars.map(bar => bar.x),
-      y: bars.map(bar => bar.amount),
-      width: barWidth,
-      marker: {color: bars.map(bar => bar.color)},
-      text: bars.map(bar => safe(bar.name)),
-      textposition: 'outside',
-      textangle: 0,
-      outsidetextfont: {
-        family: fontFamily,
-        size: labelFontSize,
-        color: bars.map(bar => bar.color)
-      },
-      constraintext: 'none',
-      cliponaxis: false,
-      customdata: bars.map(bar => bar.hand),
-      hovertemplate: '%{text}: %{y:,.0f}<br>Before hand %{customdata}<extra></extra>'
-    }] : [];
-
-    const yRange = [
-      0,
-      maxAmount * (1 + Math.max(
-        .15,
-        (labelFontSize + 18) / Math.max(1, height - 90)
-      ))
-    ];
-
-    Plotly.react(plot, traces, {
-      template: {},
-      autosize: false,
-      width,
-      height,
-      margin: {l: leftMargin, r: rightMargin, t: 14, b: axisFontSize + 16, autoexpand: false},
-      font: {family: fontFamily, color: '#475569', size: axisFontSize},
-      paper_bgcolor: '#fff',
-      plot_bgcolor: '#fff',
-      barmode: 'overlay',
-      showlegend: false,
-      hovermode: 'closest',
-      xaxis: {
-        type: 'linear',
-        range: [.5, lastHand + .5],
-        tick0: 1,
-        dtick: Math.max(1, Math.ceil(lastHand / 12)),
-        tickformat: 'd',
-        showgrid: false,
-        minor: {showgrid: false},
-        zeroline: false,
-        showline: true,
-        linecolor: '#cbd5e1',
-        tickfont: {size: axisFontSize},
-        fixedrange: true
-      },
-      yaxis: {
-        range: yRange,
-        tickmode: 'linear',
-        tick0: 0,
-        dtick: niceYTick(yRange, buyInUnit),
-        tickformat: ',d',
-        showgrid: false,
-        minor: {showgrid: false},
-        zeroline: false,
-        showline: true,
-        linecolor: '#cbd5e1',
-        tickfont: {size: axisFontSize},
-        fixedrange: true
-      },
-      annotations: bars.length ? [] : [{
-        text: 'No buy-ins recorded yet',
-        xref: 'paper',
-        yref: 'paper',
-        x: .5,
-        y: .5,
-        showarrow: false
-      }]
-    }, {
-      responsive: false,
-      displayModeBar: false,
-      displaylogo: false,
-      scrollZoom: false,
-      doubleClick: false
-    });
-  }
-
   function renderChart() {
     if (!displayPlotEnabled()) return;
     const plot = document.getElementById('progress-chart');
@@ -224,20 +48,11 @@
       return;
     }
 
-    document.querySelectorAll('input[name="chart-mode"]').forEach(radio => {
-      radio.checked = radio.value === chartMode;
-    });
-
     const players = JSON.parse(source.textContent);
     const width = plot.clientWidth;
     const height = plot.clientHeight;
     if (!width || !height) return;
     lastSize = `${width}x${height}`;
-
-    if (chartMode === 'buyin') {
-      renderBuyInChart(plot, players, width, height);
-      return;
-    }
 
     const traces = [];
 
@@ -258,7 +73,7 @@
         name,
         legendgroup: String(p.id),
         x: points.map(e => e.x),
-        y: points.map(e => e[chartMode]),
+        y: points.map(e => e.net),
         line: {
           color,
           width: 3,
@@ -281,7 +96,7 @@
           legendgroup: String(p.id),
           showlegend: false,
           x: buys.map(e => e.x),
-          y: buys.map(e => e[chartMode]),
+          y: buys.map(e => e.net),
           customdata: buys.map(e => e.amount),
           marker: {
             color: color,
@@ -307,10 +122,10 @@
       return {
         id: String(p.id),
         x: last.x,
-        y: last[chartMode],
+        y: last.net,
         name: p.name,
         color: palette[p.color_index % palette.length],
-        label: safe(p.name) + ': ' + number.format(last[chartMode])
+        label: safe(p.name) + ': ' + number.format(last.net)
       };
     });
 
@@ -330,11 +145,8 @@
       return measure.measureText(String(text)).width;
     }
 
-    // Allow enough space for the larger tick numbers and endpoint labels.
-    const largestTick = Math.max(1000, ...allPoints.map(e => Math.abs(e[chartMode])));
-    const tickSample = '−' + number.format(Math.ceil(largestTick * 1.25));
-    const leftMargin = Math.min(Math.ceil(textWidth(tickSample, axisFontSize)) + 16,
-                                Math.floor(width * .28));
+    // Y-axis numbers are hidden; reserve only a small left margin.
+    const leftMargin = 16;
     const labelBudget = Math.max(24, Math.min(Math.floor(width * .48), width - leftMargin - 100));
     // Match the table's player-name size on desktop and TV screens.
     // Shrink only if the actual text or the number of players requires it.
@@ -348,16 +160,22 @@
     }
     const rightMargin = Math.min(labelBudget, Math.max(16, Math.ceil(widestLabel()) + 16));
 
+    const lastHand = Math.max(0, ...allPoints.map(e => e.x));
+    const approximateStep = Math.max(1, Math.ceil(lastHand / 12));
+    const tickStep = lastHand > 20
+      ? Math.ceil(approximateStep / 5) * 5
+      : approximateStep;
+
     let xRange, yRange;
 
     if (endpoints.length) {
-      const minY = Math.min(...allPoints.map(e => e[chartMode]));
-      const maxY = Math.max(...allPoints.map(e => e[chartMode]));
+      const minY = Math.min(...allPoints.map(e => e.net));
+      const maxY = Math.max(...allPoints.map(e => e.net));
       const span = Math.max(maxY - minY, 1000);
       const padding = span * 0.10;
       yRange = [minY - padding, maxY + padding];
       const minX = Math.min(0, ...allPoints.map(e => e.x));
-      const maxX = Math.max(0, ...allPoints.map(e => e.x));
+      const maxX = lastHand;
       const xPad = Math.max(1, maxX - minX) * 0.04;
       xRange = [minX - xPad, maxX + xPad];
 
@@ -425,12 +243,10 @@
       plot_bgcolor: '#fff',
 
       xaxis: {
-        dtick: Math.max(
-          1,
-          Math.ceil(
-            Math.max(0, ...players.flatMap(p => p.points.map(e => e.x))) / 12
-          )
-        ),
+        tickmode: 'linear',
+        tick0: 0,
+        dtick: tickStep,
+        tickformat: 'd',
         rangemode: 'tozero',
         ...(xRange ? {range: xRange} : {}),
         showgrid: false,
@@ -443,19 +259,14 @@
       },
 
       yaxis: {
-        tickformat: ',d',
-        ...(yRange ? {
-          range: yRange,
-          tickmode: 'linear',
-          tick0: 0,
-          dtick: niceYTick(yRange)
-        } : {tickmode: 'auto', nticks: 10}),
+        ...(yRange ? {range: yRange} : {}),
+        showticklabels: false,
+        ticks: '',
         showgrid: false,
         minor: {showgrid: false},
         zeroline: false,
         showline: true,
         linecolor: '#cbd5e1',
-        tickfont: {size: axisFontSize},
         fixedrange: true
       },
 
@@ -767,11 +578,6 @@
       }
       syncPlotToggle();
       observeChart();
-      renderChart();
-      return;
-    }
-    if (event.target.matches('input[name="chart-mode"]') && event.target.checked) {
-      chartMode = event.target.value;
       renderChart();
     }
   });

@@ -14,13 +14,13 @@
 {% if not g.hand %}
 {% if not finished %}
 <form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}
-<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA]" name="op" value="start" {% if not can_start %}disabled{% endif %}>
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-base font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-transparent bg-[#43AEFF] text-white shadow-sm hover:bg-[#319BEA]" name="op" value="start" {% if not can_start %}disabled{% endif %}>
     {% include 'game/icon.html' with icon='bolt' %}
         Start hand
 </button>
 </form>
 <form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}
-<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="start_final" {% if not can_final %}disabled{% endif %}>
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-base font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" name="op" value="start_final" {% if not can_final %}disabled{% endif %}>
         {% include 'game/icon.html' with icon='trophy' %}
     Final game
 </button>
@@ -29,7 +29,7 @@
 {% if can_undo %}
 <button type="button" id="hand-reopen-toggle"
         data-hand-reopen-toggle aria-expanded="false" aria-controls="hand-reopen-confirmation"
-        class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium whitespace-nowrap text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
+        class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-base font-medium whitespace-nowrap text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
     {% include 'game/icon.html' with icon='arrow-uturn-left' %}
     Reopen hand
 </button>
@@ -38,7 +38,7 @@
 {% if not g.hand.final and h.street < 3 %}
 <form method="post" action="{{ change_url }}">{% include 'game/hidden.html' %}
 <input type="hidden" name="kind" value="next_street">
-<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-[#43AEFF] bg-white text-[#43AEFF] hover:bg-sky-50" name="op" value="action"> 
+<button class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-base font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 border-[#43AEFF] bg-white text-[#43AEFF] hover:bg-sky-50" name="op" value="action"> 
     Next street
     {% include 'game/icon.html' with icon='arrow-right' %}
 </button>
@@ -46,7 +46,7 @@
 {% endif %}
 <button type="button" id="hand-cancel-toggle"
         data-hand-cancel-toggle aria-expanded="false" aria-controls="hand-cancel-confirmation"
-        class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium whitespace-nowrap text-gray-600 transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
+        class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-base font-medium whitespace-nowrap text-gray-600 transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3788ff]">
     {% include 'game/icon.html' with icon='arrow-uturn-left' %}
     Cancel hand
 </button>
@@ -65,12 +65,12 @@
         <form method="post" action="{{ change_url }}" class="mt-3 flex flex-wrap items-center gap-3">
             {% include 'game/hidden.html' %}
             <button type="button" data-hand-cancel-dismiss
-                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gray-300 bg-white px-5 py-2 text-base font-medium text-gray-700 hover:bg-gray-100">
                 {% include 'game/icon.html' with icon='document-check' %}
                 Keep hand
             </button>
             <button type="submit" name="op" value="cancel"
-                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-red-400 px-5 py-2 text-sm font-medium text-white hover:bg-red-500">
+                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-red-400 px-5 py-2 text-base font-medium text-white hover:bg-red-500">
                 {% include 'game/icon.html' with icon='arrow-uturn-left' %}
                 Cancel hand
             </button>
@@ -97,11 +97,11 @@
         <form method="post" action="{{ change_url }}" class="mt-3 flex flex-wrap items-center gap-3">
             {% include 'game/hidden.html' %}
             <button type="button" data-hand-reopen-dismiss
-                    class="cursor-pointer rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                    class="cursor-pointer rounded-full border border-gray-300 bg-white px-5 py-2 text-base font-medium text-gray-700 hover:bg-gray-100">
                 Cancel
             </button>
             <button type="submit" name="op" value="undo_hand"
-                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-red-400 px-5 py-2 text-sm font-medium text-white hover:bg-red-500">
+                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-red-400 px-5 py-2 text-base font-medium text-white hover:bg-red-500">
                 {% include 'game/icon.html' with icon='arrow-uturn-left' %}
                 Reopen hand
             </button>
@@ -160,25 +160,25 @@
     </div>
 {% elif not initiated %}<div class="p-10 text-center text-gray-500">Add at least two players and initiate the game in <a href="{% url 'settings' session.pk %}" hx-boost="false" class="font-medium text-[#1669b2] hover:underline">Settings</a>.</div>{% else %}
     <div class="flex flex-1 flex-col overflow-x-auto">
-        <table class="w-full min-w-[760px] flex-1 table-fixed text-center">
+        <table class="w-full min-w-[760px] flex-1 table-auto text-center">
             <colgroup>
                 {% if g.hand %}
                     <col class="w-[12%]">
-                    <col class="w-[17%]">
-                    <col class="w-[13%]">
-                    <col class="w-[58%]">
+                    <col class="w-[22%]">
+                    <col class="w-[20%]">
+                    <col>
                 {% else %}
                     <col class="w-[18%]">
                     <col class="w-[24%]">
-                    <col class="w-[58%]">
+                    <col>
                 {% endif %}
             </colgroup>
             <thead class="text-base uppercase tracking-wide text-slate-500 2xl:text-lg">
                 <tr>
                     <th class="whitespace-nowrap px-3 py-3 text-center">Player</th>
-                    <th class="whitespace-nowrap px-3 py-3 text-center">Stack</th>
+                    <th class="whitespace-nowrap px-4 py-3 text-center">Stack</th>
                     {% if g.hand %}
-                        <th class="whitespace-nowrap px-3 py-3 text-center">In pot</th>
+                        <th class="whitespace-nowrap px-4 py-3 text-center">In pot</th>
                     {% endif %}
                     <th class="px-3 py-3 text-center">{% if g.hand %}Action{% else %}Buy-ins{% endif %}</th>
                 </tr>
@@ -234,7 +234,7 @@
             {% endif %}
             <div class="mt-3 flex justify-center">
                 <button name="op" value="settle"
-                        class="inline-flex w-fit cursor-pointer items-center justify-center gap-2 [&>svg]:size-5 2xl:[&>svg]:size-6 rounded-full bg-[#43AEFF] px-7 py-2.5 text-lg font-medium text-white shadow-sm 2xl:text-xl transition-colors hover:bg-[#319BEA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#43AEFF]">
+                        class="inline-flex w-fit cursor-pointer items-center justify-center gap-2 [&>svg]:size-5 2xl:[&>svg]:size-6 rounded-full bg-[#43AEFF] px-7 py-2.5 text-xl font-medium text-white shadow-sm 2xl:text-2xl transition-colors hover:bg-[#319BEA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#43AEFF]">
                     {% include 'game/icon.html' with icon='clipboard-document-list' %}
                     Settle and record hand
                 </button>
@@ -244,34 +244,8 @@
 {% endif %}
 </section>
 <section id="progress-panel" data-session="{{ session.pk }}" class="flex min-h-[460px] min-w-0 flex-col bg-white p-3">
-    <fieldset class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-base text-gray-700 2xl:text-lg">
-        <legend class="sr-only">Chart metric</legend>
-        <label class="inline-flex cursor-pointer items-center gap-2">
-            <input
-                type="radio"
-                name="chart-mode"
-                value="net"
-                class="size-4 cursor-pointer accent-[#43AEFF]"
-                data-1p-ignore
-                autocomplete="off"
-                checked
-            >
-            Net results
-        </label>
-        <label class="inline-flex cursor-pointer items-center gap-2">
-            <input
-                type="radio"
-                name="chart-mode"
-                value="buyin"
-                class="size-4 cursor-pointer accent-[#43AEFF]"
-                data-1p-ignore
-                autocomplete="off"
-            >
-            Buy-ins
-        </label>
-    </fieldset>
-    <div id="progress-chart-space" class="relative mt-2 min-h-[360px] w-full flex-1">
-        <div id="progress-chart" data-buy-in-unit="{{ g.buy_in_unit }}" class="absolute inset-0" aria-label="Player chip progression chart"></div>
+    <div id="progress-chart-space" class="relative min-h-[360px] w-full flex-1">
+        <div id="progress-chart" class="absolute inset-0" aria-label="Player net results chart"></div>
     </div>
     {{ chart|json_script:'chart-data' }}
 </section>
